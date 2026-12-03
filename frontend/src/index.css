@@ -1,0 +1,75 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --fz-bg-primary: #0B1120;
+  --fz-bg-secondary: #111827;
+  --fz-bg-card: #172033;
+  --fz-bg-card-hover: #1E2942;
+
+  --fz-accent-primary: #10B981;
+  --fz-accent-secondary: #34D399;
+
+  --fz-text-primary: #F8FAFC;
+  --fz-text-secondary: #94A3B8;
+
+  --fz-warning: #F59E0B;
+  --fz-danger: #EF4444;
+  --fz-border: rgba(148, 163, 184, 0.14);
+
+  --fz-radius-sm: 0.5rem;
+  --fz-radius-md: 0.75rem;
+  --fz-radius-lg: 1rem;
+
+  --fz-shadow-card: 0 4px 20px -2px rgba(2, 6, 23, 0.45);
+  --fz-shadow-modal: 0 24px 48px -12px rgba(2, 6, 23, 0.75);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--fz-bg-primary);
+    color: var(--fz-text-primary);
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    line-height: 1.5;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s ease-out forwards;
+}
+
+/* Subtle dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--fz-bg-primary);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.4);
+}
+

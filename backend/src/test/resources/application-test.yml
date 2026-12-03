@@ -1,0 +1,27 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:finanz_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+    properties:
+      hibernate:
+        globally_quoted_identifiers: true
+  flyway:
+    enabled: false
+
+app:
+  jwt:
+    secret: test-secret-key-for-finanz-integration-tests-minimum-32-bytes-long
+    expiration-ms: 3600000
+  cors:
+    allowed-origins: http://localhost:5173
+  admin:
+    email: admin@finanz.app
+    password: Admin12345!
+    name: Administrador FinanZ
+

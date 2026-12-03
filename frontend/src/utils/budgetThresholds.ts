@@ -1,0 +1,6 @@
+export const BUDGET_THRESHOLDS = {
+  WARNING_PCT: 75,
+  CRITICAL_PCT: 90,
+  EXCEEDED_PCT: 100,
+} as const;
+
