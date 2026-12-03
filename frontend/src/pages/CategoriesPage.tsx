@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { Lock, Pencil, Plus, Tags, Trash2 } from 'lucide-react';
+import { Lock, Pencil, Plus, RefreshCw, Tags, Trash2 } from 'lucide-react';
 import { useFinanz } from '../context/FinanzContext';
 import { Category, TransactionType } from '../types/finance';
 import {
@@ -7,13 +7,24 @@ import {
   Badge,
   Button,
   Card,
+  EmptyState,
   Input,
+  LoadingState,
   Modal,
   Select,
 } from '../components/ui';
 
 export function CategoriesPage() {
-  const { categories, addCategory, updateCategory, deleteCategory } = useFinanz();
+  const {
+    isDemoMode,
+    categories,
+    categoriesLoading,
+    categoriesError,
+    refreshCategories,
+    addCategory,
+    updateCategory,
+    deleteCategory,
+  } = useFinanz();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCat, setEditingCat] = useState<Category | null>(null);
@@ -22,8 +33,11 @@ export function CategoriesPage() {
   const [color, setColor] = useState('#10B981');
   const [formError, setFormError] = useState('');
   const [pageError, setPageError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const [deletingCat, setDeletingCat] = useState<Category | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const openCreate = () => {
     setEditingCat(null);
@@ -35,6 +49,7 @@ export function CategoriesPage() {
   };
 
   const openEdit = (cat: Category) => {
+    if (cat.isDefault && !isDemoMode) return;
     setEditingCat(cat);
     setName(cat.name);
     setType(cat.type);
@@ -43,28 +58,49 @@ export function CategoriesPage() {
     setModalOpen(true);
   };
 
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    setFormError('');
-    const result = editingCat
-      ? updateCategory(editingCat.id, { name, type, color })
-      : addCategory({ name, type, color });
-
-    if (!result.ok) {
-      setFormError(result.error || 'No se pudo guardar la categoría.');
-      return;
-    }
-    setModalOpen(false);
+  const showSuccess = (msg: string) => {
+    setSuccessMsg(msg);
+    setTimeout(() => setSuccessMsg(''), 3000);
   };
 
-  const handleConfirmDelete = () => {
-    if (!deletingCat) return;
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+    setFormError('');
     setPageError('');
-    const result = deleteCategory(deletingCat.id);
-    if (!result.ok) {
-      setPageError(result.error || 'No se pudo eliminar la categoría.');
+
+    setSaving(true);
+    try {
+      const result = editingCat
+        ? await updateCategory(editingCat.id, { name, type, color })
+        : await addCategory({ name, type, color });
+
+      if (!result.ok) {
+        setFormError(result.error || 'No se pudo guardar la categoría.');
+        return;
+      }
+      setModalOpen(false);
+      showSuccess(editingCat ? 'Categoría actualizada correctamente.' : 'Categoría creada correctamente.');
+    } finally {
+      setSaving(false);
     }
-    setDeletingCat(null);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingCat || deleting) return;
+    setPageError('');
+    setDeleting(true);
+    try {
+      const result = await deleteCategory(deletingCat.id);
+      if (!result.ok) {
+        setPageError(result.error || 'No se pudo eliminar la categoría.');
+      } else {
+        showSuccess('Categoría eliminada correctamente.');
+      }
+      setDeletingCat(null);
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const expenseCategories = categories.filter((c) => c.type === 'EXPENSE');
@@ -80,52 +116,65 @@ export function CategoriesPage() {
         <Badge variant={badgeVariant}>{items.length} categorías</Badge>
       </div>
 
-      <div className="divide-y divide-finanz-border">
-        {items.map((cat) => (
-          <div key={cat.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-            <div className="flex items-center gap-3 min-w-0">
-              <span
-                className="h-3.5 w-3.5 shrink-0 rounded-full"
-                style={{ backgroundColor: cat.color }}
-              />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-finanz-text">{cat.name}</p>
-                <p className="text-xs text-finanz-muted">
-                  {cat.isDefault ? 'Categoría predeterminada' : 'Personalizada'}
-                </p>
+      {items.length === 0 ? (
+        <EmptyState
+          title="Sin categorías"
+          description="Crea una nueva categoría para clasificar tus movimientos."
+        />
+      ) : (
+        <div className="divide-y divide-finanz-border">
+          {items.map((cat) => (
+            <div key={cat.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  className="h-3.5 w-3.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: cat.color }}
+                />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-finanz-text">{cat.name}</p>
+                  <p className="text-xs text-finanz-muted">
+                    {cat.isDefault ? 'Categoría predeterminada' : 'Personalizada'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {cat.isDefault ? (
+                  <span
+                    title="Las categorías predeterminadas del sistema no pueden editarse ni eliminarse"
+                    className="inline-flex h-8 w-8 items-center justify-center text-slate-500"
+                  >
+                    <Lock className="h-3.5 w-3.5" />
+                  </span>
+                ) : (
+                  <>
+                    <Button variant="ghost" size="sm" onClick={() => openEdit(cat)} aria-label={`Editar ${cat.name}`}>
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setPageError('');
+                        setDeletingCat(cat);
+                      }}
+                      aria-label={`Eliminar ${cat.name}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-finanz-danger" />
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
-
-            <div className="flex items-center gap-1.5">
-              <Button variant="ghost" size="sm" onClick={() => openEdit(cat)} aria-label={`Editar ${cat.name}`}>
-                <Pencil className="h-3.5 w-3.5" />
-              </Button>
-              {cat.isDefault ? (
-                <span
-                  title="Las categorías predeterminadas no pueden eliminarse"
-                  className="inline-flex h-8 w-8 items-center justify-center text-slate-500"
-                >
-                  <Lock className="h-3.5 w-3.5" />
-                </span>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setPageError('');
-                    setDeletingCat(cat);
-                  }}
-                  aria-label={`Eliminar ${cat.name}`}
-                >
-                  <Trash2 className="h-3.5 w-3.5 text-finanz-danger" />
-                </Button>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </Card>
   );
+
+  if (!isDemoMode && categoriesLoading && categories.length === 0) {
+    return <LoadingState message="Cargando categorías..." />;
+  }
 
   return (
     <div className="space-y-6">
@@ -141,7 +190,22 @@ export function CategoriesPage() {
         </Button>
       </div>
 
+      {categoriesError && (
+        <div className="space-y-3">
+          <AlertMessage variant="error">{categoriesError}</AlertMessage>
+          <Button
+            variant="secondary"
+            size="sm"
+            leftIcon={<RefreshCw className="h-4 w-4" />}
+            onClick={() => void refreshCategories()}
+          >
+            Reintentar
+          </Button>
+        </div>
+      )}
+
       {pageError && <AlertMessage variant="error">{pageError}</AlertMessage>}
+      {successMsg && <AlertMessage variant="success">{successMsg}</AlertMessage>}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {renderGroup('Categorías de Gasto', expenseCategories, 'danger')}
@@ -151,7 +215,7 @@ export function CategoriesPage() {
       {/* Create / Edit Modal */}
       <Modal
         isOpen={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => !saving && setModalOpen(false)}
         title={editingCat ? 'Editar categoría' : 'Nueva categoría'}
         subtitle="Define el nombre, tipo y color identificador"
       >
@@ -188,10 +252,12 @@ export function CategoriesPage() {
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
+            <Button type="button" variant="secondary" onClick={() => setModalOpen(false)} disabled={saving}>
               Cancelar
             </Button>
-            <Button type="submit">{editingCat ? 'Guardar cambios' : 'Crear categoría'}</Button>
+            <Button type="submit" isLoading={saving}>
+              {editingCat ? 'Guardar cambios' : 'Crear categoría'}
+            </Button>
           </div>
         </form>
       </Modal>
@@ -199,7 +265,7 @@ export function CategoriesPage() {
       {/* Confirm Delete Modal */}
       <Modal
         isOpen={!!deletingCat}
-        onClose={() => setDeletingCat(null)}
+        onClose={() => !deleting && setDeletingCat(null)}
         title="Eliminar categoría"
         subtitle="Esta acción no se puede deshacer"
         maxWidth="max-w-md"
@@ -208,10 +274,10 @@ export function CategoriesPage() {
           ¿Confirmas que deseas eliminar la categoría <strong className="text-finanz-text">{deletingCat?.name}</strong>?
         </p>
         <div className="mt-5 flex justify-end gap-2">
-          <Button variant="secondary" onClick={() => setDeletingCat(null)}>
+          <Button variant="secondary" onClick={() => setDeletingCat(null)} disabled={deleting}>
             Cancelar
           </Button>
-          <Button variant="danger" onClick={handleConfirmDelete}>
+          <Button variant="danger" onClick={handleConfirmDelete} isLoading={deleting}>
             Eliminar
           </Button>
         </div>
@@ -219,4 +285,3 @@ export function CategoriesPage() {
     </div>
   );
 }
-

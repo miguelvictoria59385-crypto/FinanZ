@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Lock, Mail } from 'lucide-react';
 import { useFinanz } from '../../context/FinanzContext';
@@ -6,13 +6,20 @@ import { AlertMessage, Button, Input } from '../../components/ui';
 import { AuthShell } from './AuthShell';
 
 export function LoginPage() {
-  const { loginDemo } = useFinanz();
+  const { isDemoMode, login, authError, clearAuthError } = useFinanz();
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState('alex.rivera@universidad.edu.co');
-  const [password, setPassword] = useState('FinanZ2026!');
+  const [email, setEmail] = useState(isDemoMode ? 'alex.rivera@universidad.edu.co' : '');
+  const [password, setPassword] = useState(isDemoMode ? 'FinanZ2026!' : '');
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (authError) {
+      setFormError(authError);
+    }
+  }, [authError]);
 
   const validate = () => {
     const next: { email?: string; password?: string } = {};
@@ -26,12 +33,24 @@ export function LoginPage() {
     return Object.keys(next).length === 0;
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setFormError('');
+    clearAuthError();
     if (!validate()) return;
-    loginDemo(email.trim());
-    navigate('/dashboard');
+
+    setSubmitting(true);
+    try {
+      const result = await login(email.trim(), password);
+      if (!result.ok) {
+        setFormError(result.error || 'No se pudo iniciar sesión.');
+        return;
+      }
+      navigate('/dashboard');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -50,17 +69,19 @@ export function LoginPage() {
           label="Correo electrónico"
           name="email"
           type="email"
+          autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           error={errors.email}
           leftIcon={<Mail className="h-4 w-4" />}
-          placeholder="alex@universidad.edu.co"
+          placeholder="tu.correo@universidad.edu.co"
         />
 
         <Input
           label="Contraseña"
           name="password"
           type="password"
+          autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           error={errors.password}
@@ -77,7 +98,7 @@ export function LoginPage() {
           </Link>
         </div>
 
-        <Button type="submit" className="w-full" size="lg">
+        <Button type="submit" className="w-full" size="lg" isLoading={submitting}>
           Iniciar sesión
         </Button>
       </form>
@@ -91,4 +112,3 @@ export function LoginPage() {
     </AuthShell>
   );
 }
-

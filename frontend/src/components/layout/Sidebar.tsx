@@ -42,9 +42,10 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
         to={to}
         onClick={onCloseMobile}
         className={({ isActive }) =>
-          `group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-150 ${isActive
-            ? 'bg-finanz-primary/15 text-finanz-secondary shadow-sm ring-1 ring-finanz-primary/25'
-            : 'text-finanz-muted hover:bg-white/[0.04] hover:text-finanz-text'
+          `group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-150 ${
+            isActive
+              ? 'bg-finanz-primary/15 text-finanz-secondary shadow-sm ring-1 ring-finanz-primary/25'
+              : 'text-finanz-muted hover:bg-white/[0.04] hover:text-finanz-text'
           }`
         }
       >
@@ -53,8 +54,10 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
       </NavLink>
     ));
 
+  const roleLabel = user.role === 'ADMIN' ? 'Administrador' : 'Estudiante';
+
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-finanz-surface px-4 py-5 border-r border-finanz-border">
+    <div className="flex h-full flex-col justify-between border-r border-finanz-border bg-finanz-surface px-4 py-5">
       <div>
         <div className="mb-7 flex items-center justify-between px-2">
           <div className="flex items-center gap-2.5">
@@ -105,8 +108,10 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
           {user.avatarInitials}
         </div>
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-finanz-text">{user.fullName}</p>
-          <p className="truncate text-xs text-finanz-muted">{user.currency} · Estudiante</p>
+          <p className="truncate text-sm font-semibold text-finanz-text">{user.fullName || user.email}</p>
+          <p className="truncate text-xs text-finanz-muted">
+            {user.currency} · {roleLabel}
+          </p>
         </div>
       </NavLink>
     </div>
@@ -114,10 +119,8 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
 
   return (
     <>
-      {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 lg:block">{sidebarContent}</aside>
 
-      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm" onClick={onCloseMobile} />

@@ -11,6 +11,17 @@ import {
 
 export const STORAGE_KEY = 'finanz_demo_state';
 export const STORAGE_VERSION = 3;
+const UI_PREFS_PREFIX = 'finanz_ui_prefs_v1_';
+
+export const DEFAULT_USER_PREFERENCES: UserPreferences = {
+  compactNumbers: false,
+  showBudgetAlertsOnDashboard: true,
+  defaultPeriod: 'THIS_MONTH',
+  notifyBudgetWarning: true,
+  notifyBudgetExceeded: true,
+  notifyGoalMilestone: true,
+  weeklySummaryEmail: false,
+};
 
 export interface PersistedFinanzState {
   version: number;
@@ -25,9 +36,16 @@ export interface PersistedFinanzState {
   notifications: AppNotification[];
 }
 
+export interface StoredUserUiSettings {
+  preferences: UserPreferences;
+  university?: string;
+}
+
 /**
- * Servicio centralizado de persistencia local para demostración.
- * No sustituye la base de datos PostgreSQL ni el backend Spring Boot.
+ * Servicio de persistencia local.
+ * - `load/save/clear` se usan exclusivamente en modo demostración explícito (`VITE_DEMO_MODE=true`).
+ * - `loadUiPreferences/saveUiPreferences` guardan únicamente preferencias visuales por usuario
+ *   (nunca datos financieros reales ni credenciales).
  */
 export const storageService = {
   load(): PersistedFinanzState | null {
@@ -69,5 +87,31 @@ export const storageService = {
       // Ignorar errores de acceso a storage
     }
   },
-};
 
+  loadUiSettings(userId: number): StoredUserUiSettings {
+    try {
+      const raw = localStorage.getItem(`${UI_PREFS_PREFIX}${userId}`);
+      if (!raw) {
+        return { preferences: { ...DEFAULT_USER_PREFERENCES } };
+      }
+      const parsed = JSON.parse(raw) as Partial<StoredUserUiSettings>;
+      return {
+        preferences: {
+          ...DEFAULT_USER_PREFERENCES,
+          ...(parsed.preferences || {}),
+        },
+        university: typeof parsed.university === 'string' ? parsed.university : undefined,
+      };
+    } catch {
+      return { preferences: { ...DEFAULT_USER_PREFERENCES } };
+    }
+  },
+
+  saveUiSettings(userId: number, settings: StoredUserUiSettings): void {
+    try {
+      localStorage.setItem(`${UI_PREFS_PREFIX}${userId}`, JSON.stringify(settings));
+    } catch {
+      // Ignorar errores de acceso a storage
+    }
+  },
+};

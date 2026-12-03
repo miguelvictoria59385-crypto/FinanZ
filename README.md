@@ -21,7 +21,8 @@ Aplicación web Full Stack para la gestión de finanzas personales dirigida a es
    ```
 3. Accede a la aplicación en:
    - **Frontend:** `http://localhost:5173`
-   - **Backend API:** `http://localhost:8080/api/v1`
+   - **Backend API:** `http://localhost:8080/api`
+   - **Swagger UI:** `http://localhost:8080/swagger-ui.html`
 
 ## Credenciales iniciales de Administrador
 

@@ -2,11 +2,11 @@ import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Lock, Mail, User } from 'lucide-react';
 import { useFinanz } from '../../context/FinanzContext';
-import { Button, Input } from '../../components/ui';
+import { AlertMessage, Button, Input } from '../../components/ui';
 import { AuthShell } from './AuthShell';
 
 export function RegisterPage() {
-  const { registerDemo } = useFinanz();
+  const { register, clearAuthError } = useFinanz();
   const navigate = useNavigate();
 
   const [fullName, setFullName] = useState('');
@@ -14,6 +14,8 @@ export function RegisterPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const validate = () => {
     const next: Record<string, string> = {};
@@ -33,11 +35,24 @@ export function RegisterPage() {
     return Object.keys(next).length === 0;
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    setFormError('');
+    clearAuthError();
     if (!validate()) return;
-    registerDemo(fullName, email);
-    navigate('/dashboard');
+
+    setSubmitting(true);
+    try {
+      const result = await register(fullName.trim(), email.trim(), password);
+      if (!result.ok) {
+        setFormError(result.error || 'No se pudo crear la cuenta.');
+        return;
+      }
+      navigate('/dashboard');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -45,10 +60,17 @@ export function RegisterPage() {
       title="Crea tu cuenta en FinanZ"
       subtitle="Organiza tus ingresos, presupuestos y metas de ahorro en un solo lugar"
     >
+      {formError && (
+        <div className="mb-4">
+          <AlertMessage variant="error">{formError}</AlertMessage>
+        </div>
+      )}
+
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <Input
           label="Nombre completo"
           name="fullName"
+          autoComplete="name"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
           error={errors.fullName}
@@ -60,6 +82,7 @@ export function RegisterPage() {
           label="Correo electrónico"
           name="email"
           type="email"
+          autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           error={errors.email}
@@ -71,6 +94,7 @@ export function RegisterPage() {
           label="Contraseña"
           name="password"
           type="password"
+          autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           error={errors.password}
@@ -82,6 +106,7 @@ export function RegisterPage() {
           label="Confirmar contraseña"
           name="confirmPassword"
           type="password"
+          autoComplete="new-password"
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
           error={errors.confirmPassword}
@@ -89,7 +114,7 @@ export function RegisterPage() {
           placeholder="Repite tu contraseña"
         />
 
-        <Button type="submit" className="w-full" size="lg">
+        <Button type="submit" className="w-full" size="lg" isLoading={submitting}>
           Crear cuenta
         </Button>
       </form>
@@ -103,4 +128,3 @@ export function RegisterPage() {
     </AuthShell>
   );
 }
-
