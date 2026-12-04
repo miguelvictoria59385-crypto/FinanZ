@@ -157,19 +157,71 @@ jobs:
   security-sca:
     name: Security SCA, Config & Secret Scan
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4.2.2
         with:
           fetch-depth: 0
 
-      - name: Trivy filesystem vulnerability & misconfiguration scan
+      - name: Setup Java 17 and Maven cache for offline Trivy POM resolution
+        uses: actions/setup-java@v4.5.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Populate local Maven cache
+        working-directory: backend
+        run: mvn -B -q dependency:go-offline
+
+      - name: Build frontend and backend images & pull PostgreSQL base image
         run: |
+          docker build -t finanz-frontend:ci ./frontend
+          docker build -t finanz-backend:ci ./backend
+          docker pull postgres:16-alpine
+
+      - name: Trivy 0.77.0 filesystem full scan (vuln, misconfig, secret — without --ignore-unfixed)
+        run: |
+          mkdir -p trivy-reports
           docker run --rm \
-            -v "${{ github.workspace }}:/workspace" \
-            ghcr.io/aquasecurity/trivy:0.58.1 \
-            fs --severity CRITICAL,HIGH --ignore-unfixed /workspace
+            -v trivy-cache:/root/.cache \
+            -v "$HOME/.m2:/root/.m2:ro" \
+            -v "${{ github.workspace }}:/workspace:ro" \
+            -v "${{ github.workspace }}/trivy-reports:/out" \
+            ghcr.io/aquasecurity/trivy:0.77.0 --timeout 10m fs \
+            --scanners vuln,misconfig,secret --severity CRITICAL,HIGH \
+            --skip-dirs "**/node_modules" --skip-dirs "**/target" --skip-dirs "**/.git" \
+            --format json -o /out/trivy-fs.json /workspace
+          docker run --rm \
+            -v trivy-cache:/root/.cache \
+            -v "$HOME/.m2:/root/.m2:ro" \
+            -v "${{ github.workspace }}:/workspace:ro" \
+            ghcr.io/aquasecurity/trivy:0.77.0 --timeout 10m fs \
+            --scanners secret --severity CRITICAL,HIGH --exit-code 1 \
+            --skip-dirs "**/node_modules" --skip-dirs "**/target" --skip-dirs "**/.git" \
+            /workspace
+
+      - name: Trivy 0.77.0 container image scans (frontend, backend, postgres — without --ignore-unfixed)
+        run: |
+          for pair in "finanz-frontend:ci trivy-frontend.json" "finanz-backend:ci trivy-backend.json" "postgres:16-alpine trivy-postgres.json"; do
+            set -- $pair
+            echo "=== Scanning $1 ==="
+            docker run --rm \
+              -v trivy-cache:/root/.cache \
+              -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "${{ github.workspace }}/trivy-reports:/out" \
+              ghcr.io/aquasecurity/trivy:0.77.0 --timeout 10m image \
+              --severity CRITICAL,HIGH --format json -o "/out/$2" "$1"
+          done
+
+      - name: Upload Trivy security reports
+        if: always()
+        uses: actions/upload-artifact@v4.4.3
+        with:
+          name: trivy-security-reports
+          path: trivy-reports/
+          retention-days: 14
 
       - name: Gitleaks secret scan
         uses: gitleaks/gitleaks-action@v2.3.7
@@ -197,13 +249,16 @@ jobs:
 
       - name: Wait for QA backend & frontend health
         run: |
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:15173/api/health >/dev/null 2>&1 || curl -fsS http://127.0.0.1:15173/ >/dev/null 2>&1; then
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:15173/api/health >/dev/null 2>&1 && curl -fsS http://127.0.0.1:15173/ >/dev/null 2>&1; then
               echo "QA stack ready"
-              break
+              exit 0
             fi
             sleep 3
           done
+          echo "QA stack failed to become ready"
+          docker compose -p finanz-qa -f docker-compose.qa.yml logs --tail=80
+          exit 1
 
       - name: Install Playwright & run real-browser E2E
         working-directory: tests/e2e-browser
