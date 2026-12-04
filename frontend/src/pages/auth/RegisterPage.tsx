@@ -27,6 +27,8 @@ export function RegisterPage() {
     }
     if (password.length < 8) {
       next.password = 'La contraseña debe tener al menos 8 caracteres.';
+    } else if (new TextEncoder().encode(password).length > 72) {
+      next.password = 'La contraseña no puede superar los 72 bytes.';
     }
     if (confirmPassword !== password) {
       next.confirmPassword = 'Las contraseñas no coinciden.';

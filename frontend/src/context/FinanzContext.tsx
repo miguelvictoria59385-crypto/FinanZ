@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { getApiErrorMessage, registerUnauthorizedHandler } from '../services/apiClient';
+import { getApiErrorMessage, isApiClientError, registerUnauthorizedHandler } from '../services/apiClient';
 import {
   authApi,
   budgetApi,
@@ -625,16 +625,20 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    let remoteRevocationWarning: string | null = null;
     try {
       if (authTokenStore.hasToken()) {
         await authApi.logout();
       }
-    } catch {
-      // Aunque el servidor falle o el token haya expirado, limpiamos el cliente
+    } catch (err) {
+      if (!isApiClientError(err) || !err.isUnauthorized) {
+        remoteRevocationWarning =
+          'Tu sesión se cerró en este navegador, pero no se pudo confirmar la revocación en el servidor.';
+      }
     } finally {
       authTokenStore.clearToken();
       resetAllPrivateState();
-      setAuthError(null);
+      setAuthError(remoteRevocationWarning);
     }
   }, [resetAllPrivateState]);
 

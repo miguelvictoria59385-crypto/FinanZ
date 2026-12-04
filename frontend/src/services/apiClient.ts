@@ -13,6 +13,9 @@ export interface ApiClientError extends Error {
   isTimeout: boolean;
   isUnauthorized: boolean;
   isForbidden: boolean;
+  isRateLimited: boolean;
+  isServiceUnavailable: boolean;
+  retryAfterSeconds?: number;
   path?: string;
 }
 
@@ -45,6 +48,24 @@ function isPublicAuthEndpoint(url: string | undefined): boolean {
   return url.includes('/auth/login') || url.includes('/auth/register');
 }
 
+function isAuthLogoutEndpoint(url: string | undefined): boolean {
+  if (!url) return false;
+  return url.includes('/auth/logout');
+}
+
+function parseRetryAfterSeconds(headers: unknown): number | undefined {
+  if (!headers || typeof headers !== 'object') return undefined;
+  const record = headers as Record<string, unknown>;
+  const raw = record['retry-after'] ?? record['Retry-After'];
+  if (typeof raw === 'string' || typeof raw === 'number') {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return Math.ceil(parsed);
+    }
+  }
+  return undefined;
+}
+
 function formatValidationErrors(validationErrors?: Record<string, string> | null): string | null {
   if (!validationErrors) return null;
   const entries = Object.values(validationErrors).filter(Boolean);
@@ -60,6 +81,7 @@ export function buildApiClientError(error: unknown): ApiClientError {
     const axiosError = error as AxiosError<ApiErrorResponseDto>;
     const status = axiosError.response?.status ?? 0;
     const data = axiosError.response?.data;
+    const retryAfterSeconds = parseRetryAfterSeconds(axiosError.response?.headers);
     const isTimeout = axiosError.code === 'ECONNABORTED' || axiosError.message.toLowerCase().includes('timeout');
     const isNetworkError = !axiosError.response;
 
@@ -77,6 +99,14 @@ export function buildApiClientError(error: unknown): ApiClientError {
       message = data?.message || 'El recurso solicitado no fue encontrado.';
     } else if (status === 409) {
       message = data?.message || 'Existe un conflicto con los datos existentes.';
+    } else if (status === 429) {
+      message =
+        data?.message ||
+        (retryAfterSeconds
+          ? `Demasiados intentos. Espera ${retryAfterSeconds} segundos antes de reintentar.`
+          : 'Demasiados intentos. Espera unos minutos antes de reintentar.');
+    } else if (status === 503) {
+      message = data?.message || 'El servicio no está disponible temporalmente. Intenta nuevamente en unos momentos.';
     } else if (status === 400) {
       const validationMsg = formatValidationErrors(data?.validationErrors);
       message = validationMsg || data?.message || 'Los datos enviados no son válidos.';
@@ -95,6 +125,9 @@ export function buildApiClientError(error: unknown): ApiClientError {
     enriched.isTimeout = isTimeout;
     enriched.isUnauthorized = status === 401;
     enriched.isForbidden = status === 403;
+    enriched.isRateLimited = status === 429;
+    enriched.isServiceUnavailable = status === 503;
+    enriched.retryAfterSeconds = retryAfterSeconds;
     enriched.path = data?.path ?? axiosError.config?.url;
     return enriched;
   }
@@ -106,6 +139,8 @@ export function buildApiClientError(error: unknown): ApiClientError {
   fallback.isTimeout = false;
   fallback.isUnauthorized = false;
   fallback.isForbidden = false;
+  fallback.isRateLimited = false;
+  fallback.isServiceUnavailable = false;
   return fallback;
 }
 
@@ -166,7 +201,11 @@ apiClient.interceptors.response.use(
     const normalized = buildApiClientError(error);
     const requestUrl = error.config?.url;
 
-    if (normalized.isUnauthorized && !isPublicAuthEndpoint(requestUrl)) {
+    if (
+      normalized.isUnauthorized &&
+      !isPublicAuthEndpoint(requestUrl) &&
+      !isAuthLogoutEndpoint(requestUrl)
+    ) {
       authTokenStore.clearToken();
       if (unauthorizedHandler) {
         unauthorizedHandler();
