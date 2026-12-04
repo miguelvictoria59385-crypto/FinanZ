@@ -1,0 +1,32 @@
+# SECURITY FINDINGS — FinanZ
+
+- **Fecha de auditoría:** 2026-12-03
+- **Commit auditado:** `5389f6d` (`audit/phase-06-a`)
+
+## 1. Matriz Consolidada de Hallazgos
+
+| ID | Hallazgo | Componente | Severidad | Evidencia | Impacto | Estado | Recomendación | Subfase |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **SEC-06-001** | JWT permanece válido tras logout hasta expirar (24h) | `JwtService`, `AuthController` | **Crítica** | Confirmado en PF-002 (`/me` devuelve `200` con token post-logout) | Secuestro persistente de sesión si un token es capturado (bloqueante prod) | **Confirmado** | JWT corto + `jti` + tabla de revocación en PostgreSQL | **06-B** |
+| **INF-06-002** | Runtime Spring Boot conecta a PostgreSQL como `Superuser` | `docker-compose.yml`, PostgreSQL | **Crítica** | Confirmado vía `\du`: `finanz_user` tiene `Superuser, Bypass RLS` | Compromiso total del motor DB ante fallo en app (bloqueante prod) | **Confirmado** | Crear rol de aplicación con mínimos privilegios DML separado de Flyway | **06-C** |
+| **SEC-06-003** | Fallbacks de secretos y contraseña admin en `application.yml` | `application.yml` | **Alta** | Inspección: `JWT_SECRET`, `SPRING_DATASOURCE_PASSWORD`, `ADMIN_PASSWORD` con defaults | Uso silencioso de credenciales conocidas si falta env var en prod | **Confirmado** | Eliminar defaults sensibles en perfil `prod` (fallar al arrancar si faltan) | **06-B** |
+| **SEC-06-004** | Ausencia de rate limiting / protección fuerza bruta en Auth | `AuthController`, `SecurityConfig` | **Alta** | Inspección + pruebas repetidas sin bloqueo en `/api/auth/login` | Ataques automatizados de diccionario/credential stuffing | **Confirmado** | Rate limiting por IP/email en `/api/auth/login` y `/register` | **06-B** |
+| **INF-06-001** | Nginx sin cabeceras de seguridad HTTP (`CSP`, `nosniff`, framing) | `frontend/nginx.conf` | **Alta** | Inspección real de cabeceras en `http://localhost:5173/` | Mayor exposición ante XSS / clickjacking en SPA | **Confirmado** | Configurar `CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` | **06-B** |
+| **FIN-06-001** | Posible condición de carrera al recalcular `currentAmount` en metas | `SavingGoalService` | **Alta** | Inspección: lectura + `save` sin `@Lock(PESSIMISTIC_WRITE)` ni `@Version` | Pérdida de actualización ante aportes concurrentes | **Potencial** | Agregar bloqueo pesimista o `@Version` en `SavingGoal` | **06-C** |
+| **INF-06-003** | Swagger/OpenAPI y puertos `8080`/`55432` expuestos sin perfil prod | `SecurityConfig`, `docker-compose.yml` | **Media** | `http://localhost:8080/v3/api-docs` accesible `200 OK` | Enumeración de endpoints y bypass del proxy Nginx | **Confirmado** | Restringir Swagger a perfil `dev` y no exponer `8080`/`5432` en compose prod | **06-C** |
+| **SEC-06-006** | Ausencia de bitácora de auditoría de eventos de seguridad | `AuthService`, `AdminController` | **Media** | Inspección: no se registran fallos de login ni acciones admin | Imposibilidad de investigar incidentes o detectar intrusiones | **Confirmado** | Implementar logging estructurado de eventos de seguridad | **06-B** |
+| **SEC-06-007** | `react-router` / `react-router-dom` con advisories reportados | `frontend/package.json` | **Media** | `npm audit --json` (`CVE-2025-68470`, etc.) | Bajo en SPA sin SSR ni redirects dinámicos, pero requiere parche | **Potencial** | Actualizar `react-router-dom` a versión parcheada | **06-D** |
+| **INF-06-004** | Sin límites de recursos Docker, nginx como root ni estrategia de backup | `docker-compose.yml`, `frontend/Dockerfile` | **Media** | Inspección de compose y Dockerfiles | Riesgo de agotamiento de recursos y pérdida de datos sin backup | **Confirmado** | Agregar `mem_limit`/`cpus`, `pg_dump` automatizado y usuario no-root | **06-D** |
+| **FIN-05-007** | Inspección visual en navegador real pendiente de aceptación | `frontend` | **Baja** | `chrome_devtools` sin `DevToolsActivePort` | Sin validación visual directa en Chrome en esta sesión | **Ausencia de evidencia** | Completar checklist manual y/o Playwright en CI | **06-D** |
+| **QA-06-001** | Sin métricas automatizadas de cobertura (`JaCoCo` / `Vitest`) | `pom.xml`, `package.json` | **Informativa** | Inspección | Dificulta medir cobertura real de líneas/ramas | **Mejora** | Configurar `JaCoCo` y `@vitest/coverage-v8` | **06-D** |
+
+## 2. Resumen Cuantitativo
+
+| Severidad | Confirmados | Potenciales / Otros | Total |
+| :--- | :---: | :---: | :---: |
+| Crítica | 2 | 0 | 2 |
+| Alta | 3 | 1 | 4 |
+| Media | 3 | 1 | 4 |
+| Baja | 0 | 1 | 1 |
+| Informativa | 0 | 1 | 1 |
+| **Total** | **8** | **4** | **12** |
