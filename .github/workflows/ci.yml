@@ -165,12 +165,11 @@ jobs:
           fetch-depth: 0
 
       - name: Trivy filesystem vulnerability & misconfiguration scan
-        uses: aquasecurity/trivy-action@v0.28.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/workspace" \
+            ghcr.io/aquasecurity/trivy:0.58.1 \
+            fs --severity CRITICAL,HIGH --ignore-unfixed /workspace
 
       - name: Gitleaks secret scan
         uses: gitleaks/gitleaks-action@v2.3.7
