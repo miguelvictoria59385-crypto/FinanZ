@@ -169,7 +169,27 @@ class SecurityAndIsolationIntegrationTest {
                         .header("Authorization", "Bearer " + tokenB))
                 .andExpect(status().isNotFound());
 
-        // 8. Dashboard & Statistics
+        // 8. Dashboard & Statistics + Search regression checks (null, empty, mixed-case, no-match, pagination)
+        mockMvc.perform(get("/api/transactions")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+
+        mockMvc.perform(get("/api/transactions?search=")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+
+        mockMvc.perform(get("/api/transactions?search=mErCaDo&type=EXPENSE&page=0&size=5")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        mockMvc.perform(get("/api/transactions?search=SinResultadosXYZ")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+
         mockMvc.perform(get("/api/dashboard/summary?month=12&year=2026")
                         .header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())

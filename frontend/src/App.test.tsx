@@ -693,4 +693,13 @@ describe('FinanZ Phase 05 Full-Stack Integration', () => {
     await screen.findByText(/No se pudo conectar con el servidor/i);
     expect(screen.queryByText(/Hola, Alex/i)).not.toBeInTheDocument();
   });
+
+  it('17. Does not simulate password recovery email sending in real mode on /forgot-password', () => {
+    window.history.pushState({}, '', '/forgot-password');
+    render(<App />);
+
+    expect(screen.getByText(/Funcionalidad aún no disponible/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Enlace enviado/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Volver a iniciar sesión/i })).toBeInTheDocument();
+  });
 });
