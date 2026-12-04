@@ -8,29 +8,70 @@ function ensureScreenshotDir() {
   fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 }
 
-function attachConsoleGuards(page: Page, errors: string[]) {
+function attachGuards(page: Page, errors: string[]) {
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
       const text = msg.text();
-      // Expected 401 test intentionally triggers a 401 network error
-      if (!text.includes('401') && !text.includes('Unauthorized')) {
+      if (!text.includes('401') && !text.includes('400') && !text.includes('Unauthorized') && !text.includes('Bad Request')) {
         errors.push(`console.error: ${text}`);
       }
     }
   });
 }
 
-test.describe('FinanZ Phase 06-D Real-Browser Full-Stack E2E (UI-001..UI-020)', () => {
-  test('full-stack user journey, security, CSP, responsive & multi-user isolation', async ({ page, browser }) => {
+async function assertNoPageHorizontalOverflow(page: Page, label: string) {
+  const metrics = await page.evaluate(() => {
+    const offenders = Array.from(document.querySelectorAll('*'))
+      .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1)
+      .slice(0, 8)
+      .map((el) => `${el.tagName}.${String(el.className).slice(0, 60)} (right=${Math.round(el.getBoundingClientRect().right)})`);
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth,
+      offenders,
+    };
+  });
+  expect(metrics.scrollWidth, `${label}: scrollWidth=${metrics.scrollWidth} innerWidth=${metrics.innerWidth} offenders=${JSON.stringify(metrics.offenders)}`)
+    .toBeLessThanOrEqual(metrics.innerWidth + 2);
+}
+
+test.describe('FinanZ Phase 06-D.1 Real-Browser Full-Stack E2E (UI-001..UI-020)', () => {
+  test('full-stack user journey, security, CSP, responsive, accessibility & multi-user isolation', async ({ page, browser }) => {
     ensureScreenshotDir();
     const consoleErrors: string[] = [];
-    attachConsoleGuards(page, consoleErrors);
+    attachGuards(page, consoleErrors);
+
+    // UI-019: Listen for real browser SecurityPolicyViolation events across navigations
+    await page.addInitScript(() => {
+      (window as unknown as { __cspViolations: string[] }).__cspViolations = [];
+      document.addEventListener('securitypolicyviolation', (e) => {
+        (window as unknown as { __cspViolations: string[] }).__cspViolations.push(
+          `${e.violatedDirective}:${e.blockedURI}`
+        );
+      });
+    });
 
     const unique = Date.now();
     const emailA = `qa.e2e.a.${unique}@finanz.app`;
     const emailB = `qa.e2e.b.${unique}@finanz.app`;
     const password = 'QaPassword123!';
+
+    // UI-019: Check Nginx CSP & security headers on initial document response
+    const loginResponse = await page.goto('/login');
+    expect(loginResponse).not.toBeNull();
+    const headers = loginResponse!.headers();
+    expect(headers['content-security-policy']).toContain("default-src 'self'");
+    expect(headers['x-frame-options']).toBe('DENY');
+    expect(headers['x-content-type-options']).toBe('nosniff');
+
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '08-login-desktop.png'), fullPage: true });
+
+    // UI-018: Real 401 error message on invalid credentials
+    await page.getByLabel(/Correo electrónico/i).fill('noexiste@finanz.app');
+    await page.getByLabel(/Contraseña/i).fill('WrongPassword123!');
+    await page.getByRole('button', { name: /Iniciar sesión/i }).click();
+    await expect(page.getByRole('alert')).toBeVisible();
 
     // UI-011: Honest Forgot Password page
     await page.goto('/forgot-password');
@@ -39,10 +80,11 @@ test.describe('FinanZ Phase 06-D Real-Browser Full-Stack E2E (UI-001..UI-020)', 
     await page.getByRole('link', { name: /Volver a iniciar sesión/i }).click();
     await expect(page).toHaveURL(/\/login/);
 
-    // UI-019: Basic accessibility on login form (labels & keyboard focus)
+    // UI-020: Accessibility checks (labels, keyboard focus, headings)
     const emailInput = page.getByLabel(/Correo electrónico/i);
     await emailInput.focus();
     await expect(emailInput).toBeFocused();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
     // UI-001: Real user registration
     await page.getByRole('link', { name: /Crear cuenta gratuita/i }).click();
@@ -54,17 +96,27 @@ test.describe('FinanZ Phase 06-D Real-Browser Full-Stack E2E (UI-001..UI-020)', 
     await page.getByRole('button', { name: /Crear cuenta/i }).click();
     await expect(page).toHaveURL(/\/dashboard/);
 
-    // UI-003: Real initial dashboard (COP, zeroed for new user)
+    // UI-003 & UI-020: Real initial dashboard + semantic landmarks
     await expect(page.getByText(/Hola, Usuario/i)).toBeVisible();
+    await expect(page.locator('main')).toBeVisible();
+    await expect(page.locator('header')).toBeVisible();
+    await assertNoPageHorizontalOverflow(page, 'dashboard-desktop-1440');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '01-dashboard-desktop.png'), fullPage: true });
 
-    // UI-005: Categories CRUD (create, edit, delete)
+    // UI-005 & UI-018 (400): Categories CRUD + duplicate 400 error handling
     await page.getByRole('link', { name: /Categorías/i }).click();
     await expect(page).toHaveURL(/\/categories/);
     await page.getByRole('button', { name: /Nueva categoría/i }).click();
     await page.getByPlaceholder('Ej. Suscripciones').fill('Mascotas E2E');
     await page.getByRole('button', { name: /Crear categoría/i }).click();
     await expect(page.getByText('Mascotas E2E')).toBeVisible();
+
+    // Duplicate category triggers real HTTP 400 from backend
+    await page.getByRole('button', { name: /Nueva categoría/i }).click();
+    await page.getByPlaceholder('Ej. Suscripciones').fill('Mascotas E2E');
+    await page.getByRole('button', { name: /Crear categoría/i }).click();
+    await expect(page.getByText(/Ya existe una categoría/i)).toBeVisible();
+    await page.getByRole('button', { name: /Cancelar/i }).click();
 
     await page.getByRole('button', { name: 'Editar Mascotas E2E' }).click();
     await page.getByPlaceholder('Ej. Suscripciones').fill('Mascotas Editada E2E');
@@ -75,12 +127,12 @@ test.describe('FinanZ Phase 06-D Real-Browser Full-Stack E2E (UI-001..UI-020)', 
     await page.getByRole('button', { name: /^Eliminar$/i }).click();
     await expect(page.getByText('Mascotas Editada E2E')).toHaveCount(0);
 
-    // UI-004: Transactions CRUD (create income + expense, edit, delete)
+    // UI-004: Transactions CRUD
     await page.getByRole('link', { name: /Movimientos/i }).click();
     await expect(page).toHaveURL(/\/transactions/);
 
     await page.getByRole('button', { name: /Registrar ingreso/i }).click();
-    await page.getByPlaceholder('Ej. 45000').fill('2000000');
+    await page.getByPlaceholder('Ej. 45000').fill('3000000');
     await page.getByPlaceholder('Ej. Almuerzo universitario').fill('Salario E2E');
     await page.getByRole('button', { name: /^Registrar$/i }).click();
     await expect(page.getByText('Salario E2E')).toBeVisible();
@@ -100,14 +152,14 @@ test.describe('FinanZ Phase 06-D Real-Browser Full-Stack E2E (UI-001..UI-020)', 
     await page.getByRole('button', { name: /Eliminar/i }).last().click();
     await expect(page.getByText('Mercado E2E Editado')).toHaveCount(0);
 
-    // Re-add an expense so budgets & statistics have real data
     await page.getByRole('button', { name: /Registrar gasto/i }).click();
-    await page.getByPlaceholder('Ej. 45000').fill('800000');
+    await page.getByPlaceholder('Ej. 45000').fill('750000');
     await page.getByPlaceholder('Ej. Almuerzo universitario').fill('Arriendo E2E');
     await page.getByRole('button', { name: /^Registrar$/i }).click();
     await expect(page.getByText('Arriendo E2E')).toBeVisible();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '04-transactions-desktop.png'), fullPage: true });
 
-    // UI-006: Budgets & alert threshold
+    // UI-006: Budgets & EXCEEDED alert
     await page.getByRole('link', { name: /Presupuestos/i }).click();
     await expect(page).toHaveURL(/\/budgets/);
     await page.getByRole('button', { name: /Nuevo presupuesto/i }).click();
@@ -115,8 +167,9 @@ test.describe('FinanZ Phase 06-D Real-Browser Full-Stack E2E (UI-001..UI-020)', 
     await page.getByRole('button', { name: /Guardar presupuesto/i }).click();
     await expect(page.getByRole('heading', { name: 'Presupuesto Mensual Global' })).toBeVisible();
     await expect(page.getByText('Excedido', { exact: true })).toBeVisible();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '05-budgets-desktop.png'), fullPage: true });
 
-    // UI-007: Saving goals & contribution
+    // UI-007: Saving goals & contribution (1.000.000 target, 200.000 -> 20%)
     await page.getByRole('link', { name: /Metas de ahorro/i }).click();
     await expect(page).toHaveURL(/\/saving-goals/);
     await page.getByRole('button', { name: /Crear meta/i }).first().click();
@@ -126,9 +179,10 @@ test.describe('FinanZ Phase 06-D Real-Browser Full-Stack E2E (UI-001..UI-020)', 
     await expect(page.getByText('Fondo Viaje E2E')).toBeVisible();
 
     await page.getByRole('button', { name: /Aportar/i }).first().click();
-    await page.getByPlaceholder('Ej. 200000').fill('250000');
+    await page.getByPlaceholder('Ej. 200000').fill('200000');
     await page.getByRole('button', { name: /Registrar aporte/i }).click();
-    await expect(page.getByText(/25%/)).toBeVisible();
+    await expect(page.getByText(/20%/)).toBeVisible();
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '06-goals-desktop.png'), fullPage: true });
 
     // UI-008: Statistics with real data
     await page.getByRole('link', { name: /Estadísticas/i }).click();
@@ -142,7 +196,7 @@ test.describe('FinanZ Phase 06-D Real-Browser Full-Stack E2E (UI-001..UI-020)', 
     await page.getByRole('button', { name: /Actualizar perfil/i }).click();
     await expect(page.getByText(/Perfil actualizado/i)).toBeVisible();
 
-    // UI-010: Settings COP-only validation (no USD/EUR)
+    // UI-010: Settings COP-only validation
     await page.getByRole('link', { name: /Configuración/i }).click();
     await expect(page).toHaveURL(/\/settings/);
     expect(await page.locator('option[value="COP"]').count()).toBe(1);
@@ -155,13 +209,31 @@ test.describe('FinanZ Phase 06-D Real-Browser Full-Stack E2E (UI-001..UI-020)', 
     await page.getByRole('link', { name: /Inicio/i }).click();
     await expect(page.getByText('Arriendo E2E')).toBeVisible();
 
-    // UI-016: Mobile responsive viewport check
+    // UI-017: Responsive check across Tablet (768x1024) and Mobile (390x844)
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await assertNoPageHorizontalOverflow(page, 'dashboard-tablet-768');
+    await page.screenshot({ path: path.join(SCREENSHOT_DIR, '07-dashboard-tablet.png'), fullPage: true });
+
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByLabel('Periodo móvil')).toBeVisible();
+    await assertNoPageHorizontalOverflow(page, 'dashboard-mobile-390');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, '03-dashboard-mobile.png'), fullPage: true });
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    // UI-012 & UI-013: Capture JWT before logout, logout, verify token revoked (401)
+    // UI-014: Tampered/expired token triggers 401 on reload, clears sessionStorage and redirects to /login
+    const contextExp = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const pageExp = await contextExp.newPage();
+    await pageExp.goto('/login');
+    await pageExp.evaluate(() => {
+      sessionStorage.setItem('finanz_auth_token', 'eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiJleHBpcmVkQGZpbmFuei5hcHAifQ.invalidsig');
+    });
+    await pageExp.goto('/dashboard');
+    await expect(pageExp).toHaveURL(/\/login/);
+    const clearedToken = await pageExp.evaluate(() => sessionStorage.getItem('finanz_auth_token'));
+    expect(clearedToken).toBeNull();
+    await contextExp.close();
+
+    // UI-012 & UI-013: Logout revokes token server-side (401)
     const tokenA = await page.evaluate(() => sessionStorage.getItem('finanz_auth_token'));
     expect(tokenA).toBeTruthy();
     await page.getByRole('button', { name: /Usuario QA E2E/i }).click();
@@ -173,7 +245,7 @@ test.describe('FinanZ Phase 06-D Real-Browser Full-Stack E2E (UI-001..UI-020)', 
     });
     expect(revokedResp.status()).toBe(401);
 
-    // UI-002 & UI-014: Multi-user isolation (User B registers in fresh context & sees zero data from User A)
+    // UI-002 & UI-016: Multi-user isolation
     const contextB = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const pageB = await contextB.newPage();
     await pageB.goto('/register');
@@ -194,8 +266,11 @@ test.describe('FinanZ Phase 06-D Real-Browser Full-Stack E2E (UI-001..UI-020)', 
     await expect(page).toHaveURL(/\/dashboard/);
     await expect(page.getByText('Arriendo E2E')).toBeVisible();
 
-    // UI-018: Zero unexpected console errors or CSP/JS errors
+    // UI-019: Zero CSP violations and zero unexpected browser errors
+    const cspViolations = await page.evaluate(
+      () => (window as unknown as { __cspViolations: string[] }).__cspViolations || []
+    );
+    expect(cspViolations).toEqual([]);
     expect(consoleErrors).toEqual([]);
   });
 });
-

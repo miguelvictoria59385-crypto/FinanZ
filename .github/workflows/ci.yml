@@ -20,6 +20,7 @@ jobs:
   frontend-qa:
     name: Frontend Typecheck, Coverage & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -64,6 +65,7 @@ jobs:
   backend-qa:
     name: Backend JUnit & JaCoCo Gate
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend
@@ -96,17 +98,18 @@ jobs:
   postgres-security-qa:
     name: PostgreSQL 16 Real DB & Least-Privilege Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16-alpine
         env:
           POSTGRES_DB: finanz_ci_db
-          POSTGRES_USER: finanz_migration
-          POSTGRES_PASSWORD: ci_synthetic_migration_pw_2026
+          POSTGRES_USER: finanz_dba
+          POSTGRES_PASSWORD: ci_synthetic_dba_pw_2026
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U finanz_migration -d finanz_ci_db"
+          --health-cmd="pg_isready -U finanz_dba -d finanz_ci_db"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=10
@@ -121,18 +124,40 @@ jobs:
           java-version: "17"
           cache: maven
 
-      - name: Run PostgreSQL integration & security tests
+      - name: Provision least-privilege PostgreSQL roles
+        env:
+          PGPASSWORD: ci_synthetic_dba_pw_2026
+        run: |
+          psql -h localhost -U finanz_dba -d finanz_ci_db \
+            -v migration_password="ci_synthetic_migration_pw_2026" \
+            -v app_password="ci_synthetic_app_pw_2026" \
+            -f infra/postgres/01-provision-roles.sql
+
+      - name: Run Flyway migrations and PostgreSQL functional/concurrency tests (finanz_migration)
         working-directory: backend
         env:
           PG_TEST_URL: jdbc:postgresql://localhost:5432/finanz_ci_db
           PG_TEST_USER: finanz_migration
           PG_TEST_PASSWORD: ci_synthetic_migration_pw_2026
+          SPRING_FLYWAY_ENABLED: "true"
           JWT_SECRET: CI_Synthetic_HS512_Secret_Key_At_Least_64_Bytes_Long_For_GitHub_Actions_2026
-        run: mvn -B test -Dtest="Postgres*"
+        run: mvn -B test -Dtest="PostgresTransactionSearchRegressionTest,PostgresTokenRevocationRegressionTest,PostgresFinancialConcurrencyIntegrationTest"
+
+      - name: Run PostgreSQL least-privilege tests (finanz_app)
+        working-directory: backend
+        env:
+          PG_TEST_URL: jdbc:postgresql://localhost:5432/finanz_ci_db
+          PG_TEST_USER: finanz_app
+          PG_TEST_PASSWORD: ci_synthetic_app_pw_2026
+          SPRING_FLYWAY_ENABLED: "false"
+          PG_LEAST_PRIV_TEST: "true"
+          JWT_SECRET: CI_Synthetic_HS512_Secret_Key_At_Least_64_Bytes_Long_For_GitHub_Actions_2026
+        run: mvn -B test -Dtest="PostgresLeastPrivilegeIntegrationTest"
 
   security-sca:
     name: Security SCA, Config & Secret Scan
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4.2.2
@@ -155,6 +180,7 @@ jobs:
   e2e-playwright:
     name: Full-Stack Real-Browser E2E (Playwright)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     needs:
       - frontend-qa
       - backend-qa
