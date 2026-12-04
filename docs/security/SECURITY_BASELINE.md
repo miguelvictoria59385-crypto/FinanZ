@@ -27,4 +27,4 @@
 
 ## 4. Conclusiones
 
-El baseline `5389f6d` fue endurecido en Fase 06-B (`feature/phase-06-b-auth-security`) con revocación persistente de JWT Fail-Closed (`V4__create_revoked_tokens.sql`), rate limiting en memoria, eliminación de fallbacks de secretos, bitácora estructurada SLF4J y cabeceras HTTP en Nginx. Permanecen para Fase 06-C/06-D los controles de mínimos privilegios en PostgreSQL (`INF-06-002`), concurrencia en metas (`FIN-06-001`) y métricas de cobertura (`QA-06-001`).
+El baseline `5389f6d` fue endurecido en Fase 06-B/06-B.1 (`e878a14`) y en Fase 06-C (`feature/phase-06-c-data-security`) con separación de roles PostgreSQL (`ADR-007`), autorización/IDOR verificada (`ACL-001..020`), concurrencia pesimista en metas (`ADR-008`), aislamiento de red/puertos en `docker-compose.prod.yml` y proxy confiable por CIDR explícito. Queda pendiente la transición aprobada por el propietario sobre el volumen existente de `finanz-db` y los ítems de Fase 06-D (`SEC-06-007`, `INF-06-004`, `QA-06-001`, `FIN-05-007`).

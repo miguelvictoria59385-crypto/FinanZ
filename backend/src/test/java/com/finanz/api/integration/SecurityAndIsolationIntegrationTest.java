@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finanz.api.entity.Category;
 import com.finanz.api.entity.enums.TransactionType;
 import com.finanz.api.repository.CategoryRepository;
+import com.finanz.api.security.AuthRateLimiter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,11 +33,15 @@ class SecurityAndIsolationIntegrationTest {
     @Autowired
     private CategoryRepository categoryRepository;
 
+    @Autowired
+    private AuthRateLimiter authRateLimiter;
+
     private Long baseExpenseCategoryId;
     private Long baseIncomeCategoryId;
 
     @BeforeEach
     void ensureBaseCategories() {
+        authRateLimiter.resetAll();
         baseExpenseCategoryId = categoryRepository.findAllByUserIsNullOrderByTypeAscNameAsc()
                 .stream()
                 .filter(c -> c.getType() == TransactionType.EXPENSE)

@@ -13,18 +13,10 @@
 
 ---
 
-## 2. Fase 06-C — Autorización, PostgreSQL e Integridad Financiera
+## 2. Fase 06-C — Autorización, PostgreSQL e Integridad Financiera (**Completada — pendiente transición autorizada en volumen existente**)
 
-1. **Objetivo:** Resolver `FIN-06-001`, `INF-06-002` e `INF-06-003`.
-2. **Alcance:** Bloqueo pesimista/optimista en `SavingGoal`, separación de rol PostgreSQL (`finanz_migrator` vs `finanz_app` con mínimos privilegios DML), deshabilitar Swagger y puertos internos en compose de producción.
-3. **Dependencias:** Cierre de Fase 06-B.
-4. **Archivos afectados:** `SavingGoal.java`, `SavingGoalRepository.java`, `SavingGoalService.java`, `SecurityConfig.java`, `docker-compose.prod.yml`, script/migración de roles PostgreSQL.
-5. **Riesgos:** Posibles deadlocks si no se ordenan locks en transacciones complejas (acotado a una fila de `saving_goals`).
-6. **Orden:** (1) `@Lock(PESSIMISTIC_WRITE)` / `@Version` en `SavingGoal`; (2) Roles PostgreSQL mínimos privilegios; (3) Perfilamiento de Swagger y `docker-compose.prod.yml`.
-7. **Pruebas:** Prueba de concurrencia con `ExecutorService` sobre aportes simultáneos; verificación de privilegios de `finanz_app`.
-8. **Criterios de aceptación:** Cero pérdida de actualizaciones bajo concurrencia; runtime sin `Superuser`.
-9. **Rollback:** Restaurar compose previo y snapshot de BD.
-10. **Finalización:** Regresión PostgreSQL real 100% verde.
+1. **Estado:** Implementada y validada en `feature/phase-06-c-data-security` (`FIN-06-001` resuelto, `INF-06-003` resuelto, `INF-06-002` validado en PostgreSQL 16 aislado Escenario A y B con transición pendiente de aprobación del propietario sobre el volumen existente).
+2. **Documentación:** `ADR-007_POSTGRESQL_LEAST_PRIVILEGE.md`, `ADR-008_FINANCIAL_CONCURRENCY.md`, `POSTGRESQL_ROLE_MATRIX.md`, `POSTGRESQL_MIGRATION_RUNBOOK.md`, `AUTHORIZATION_MATRIX.md`, `FINANCIAL_CONCURRENCY_TESTS.md`, `NETWORK_SECURITY_POLICY.md`, `DATA_SECURITY_TEST_MATRIX.md`, `docs/phases/PHASE_06_C_REPORT.md`.
 
 ---
 

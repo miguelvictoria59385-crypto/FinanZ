@@ -16,7 +16,7 @@
 | :--- | :--- | :--- |
 | Transacciones | `@Transactional`, `amount > 0`, validación tipo categoría == tipo tx | Sin idempotency key (reintentos rápidos pueden duplicar movimientos, riesgo bajo) |
 | Presupuestos | Índices únicos parciales (`uq_budgets_global_month`, `uq_budgets_category_month`) + `DataIntegrityViolationException` -> `409` | Solo aplica a categorías `EXPENSE`; ingresos excluidos del cálculo |
-| Metas de ahorro | `@Transactional`, bloquea aportes en `COMPLETED`/`CANCELLED`, suma vía `SUM(amount)` | **`FIN-06-001` (Alta):** `addContribution` y `deleteContribution` recalculan `currentAmount` sin bloqueo pesimista (`PESSIMISTIC_WRITE`) ni `@Version` optimista en `SavingGoal`, exponiendo race conditions ante aportes concurrentes |
+| Metas de ahorro | `@Transactional`, `@Lock(LockModeType.PESSIMISTIC_WRITE)` selectivo por `(id, userId)` + `saveAndFlush`, suma vía `SUM(amount)` | **`FIN-06-001` Resuelto (Fase 06-C):** validado en `PostgresFinancialConcurrencyIntegrationTest` (`200k + 100k + 150k = 450k COP`) |
 | Dashboard | Consultas agregadas filtradas por `user_id` | Aportes a metas no se descuentan de `totalBalance` (regla vigente documentada) |
 
 ## 3. Auditoría PostgreSQL (Solo Lectura)

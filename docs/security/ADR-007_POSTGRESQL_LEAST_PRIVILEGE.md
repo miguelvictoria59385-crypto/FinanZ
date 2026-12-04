@@ -30,3 +30,4 @@ La auditoría física sobre `finanz_db` (PostgreSQL 16.16) confirmó que existe 
 
 - Un compromiso SQLi o de aplicación bajo `finanz_app` no puede crear/eliminar tablas, crear roles, leer `flyway_schema_history`, ni evadir RLS/límites administrativos.
 - **Transición controlada:** El volumen `postgres_data` existente requiere ejecución explícita del runbook por el DBA/propietario (ver `POSTGRESQL_MIGRATION_RUNBOOK.md`).
+

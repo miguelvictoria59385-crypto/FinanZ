@@ -41,3 +41,4 @@
    REASSIGN OWNED BY finanz_migration TO <POSTGRES_USER>;
    ```
    y en caso extremo restaurar `backup_pre_06c.dump` con `pg_restore`.
+

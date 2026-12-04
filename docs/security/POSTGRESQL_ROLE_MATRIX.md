@@ -26,3 +26,4 @@
 | `revoked_tokens` | `OWNER` (`ALL`) | `SELECT, INSERT, UPDATE, DELETE` |
 | `flyway_schema_history` | `OWNER` (`ALL`) | **Sin acceso** (en `prod` con job separado) |
 | Secuencias `*_id_seq` (7) | `OWNER` (`ALL`) | `USAGE, SELECT` |
+
