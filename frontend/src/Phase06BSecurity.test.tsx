@@ -19,6 +19,7 @@ function SessionRaceHarness({
   return (
     <div>
       <span data-testid="auth-user">{ctx.user.email || 'anonymous'}</span>
+      <span data-testid="auth-error">{ctx.authError || 'none'}</span>
       <span data-testid="tx-count">{ctx.transactionsPage.content.length}</span>
       <span data-testid="tx-first-desc">{ctx.transactionsPage.content[0]?.description || 'none'}</span>
     </div>
@@ -294,6 +295,60 @@ describe('Phase 06-B Frontend Security Error & Session Isolation', () => {
       // 5. User B's state remains intact
       expect(screen.getByTestId('auth-user').textContent).toBe('userb@finanz.app');
       expect(screen.getByTestId('tx-first-desc').textContent).toBe('SALARIO_USER_B');
+    } finally {
+      apiClient.defaults.adapter = originalAdapter;
+    }
+  });
+
+  it('shows honest warning and clears local session when remote logout fails with 503', async () => {
+    let latestCtx!: ReturnType<typeof useFinanz>;
+    const originalAdapter = apiClient.defaults.adapter;
+    try {
+      apiClient.defaults.adapter = async (config) => {
+        const url = config.url || '';
+        if (url.endsWith('/auth/login')) {
+          return {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            config,
+            data: {
+              token: 'jwt-logout-503',
+              user: { id: 10, fullName: 'Logout User', email: 'logout503@finanz.app', role: 'USER', currency: 'COP' },
+            },
+          };
+        }
+        if (url.endsWith('/auth/logout')) {
+          throw new AxiosError('Service Unavailable', 'ERR_BAD_RESPONSE', config, undefined, {
+            status: 503,
+            statusText: 'Service Unavailable',
+            headers: {},
+            config,
+            data: { message: 'Almacén no disponible' },
+          });
+        }
+        if (url.includes('/transactions')) {
+          return { status: 200, statusText: 'OK', headers: {}, config, data: { content: [], page: 0, size: 6, totalElements: 0, totalPages: 0, last: true } };
+        }
+        if (url.includes('/dashboard/summary') || url.includes('/statistics/summary')) {
+          return { status: 200, statusText: 'OK', headers: {}, config, data: { totalBalance: 0, monthlyIncome: 0, monthlyExpense: 0, totalSavedInGoals: 0 } };
+        }
+        return { status: 200, statusText: 'OK', headers: {}, config, data: [] };
+      };
+
+      render(
+        <FinanzProvider>
+          <SessionRaceHarness onReady={(ctx) => { latestCtx = ctx; }} />
+        </FinanzProvider>
+      );
+
+      await latestCtx.login('logout503@finanz.app', 'Password123!');
+      await waitFor(() => expect(screen.getByTestId('auth-user').textContent).toBe('logout503@finanz.app'));
+
+      await latestCtx.logout();
+      await waitFor(() => expect(screen.getByTestId('auth-user').textContent).toBe('anonymous'));
+      expect(authTokenStore.hasToken()).toBe(false);
+      expect(screen.getByTestId('auth-error').textContent).toContain('no se pudo confirmar la revocación');
     } finally {
       apiClient.defaults.adapter = originalAdapter;
     }

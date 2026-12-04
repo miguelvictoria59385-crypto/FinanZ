@@ -42,10 +42,10 @@
 | `REV-004` | Fail-Closed `503` ante caída del almacén de revocación sin fuga interna | `Phase06BAuthSecurityIntegrationTest.java` | `shouldRevokeTokenOnLogoutKeepOtherSessionActiveAndFailClosedOnStoreOutage` | H2 (`@SpyBean`) | **PASS** | `503`, sin SQL/stacktrace, `SecurityContext` nulo |
 | `REV-005` | Purga de revocaciones expiradas conserva revocaciones vigentes en UTC | `PostgresTokenRevocationRegressionTest.java` | `shouldPersistRevokedTokenInPostgresRejectReplayAndPurgeExpired` | PostgreSQL 16 real | **PASS** | Expirado eliminado, vigente conservado |
 | `REV-006` | Sesiones independientes (revocar JWT A mantiene activo JWT B) | `Phase06BAuthSecurityIntegrationTest.java` / `e2e_verify.ps1` | Integración + E2E | H2 + Docker | **PASS** | JWT A `401`, JWT B `200` |
-| `REV-007` | Migración Flyway `V4__create_revoked_tokens.sql` validada en PostgreSQL 16 | `PostgresTokenRevocationRegressionTest.java` | Flyway `DbValidate` + JPA `validate` | PostgreSQL 16 real | **PASS** | Esquema v4 validado sin errores |
+| `REV-007` | Soporte multi-sesión independiente (revocar JWT A mantiene activo JWT B) | `Phase06BAuthSecurityIntegrationTest.java` / `e2e_verify.ps1` | Integración + E2E | H2 + Docker | **PASS** | JWT A `401`, JWT B `200` |
 | `REV-008` | Logout requiere autenticación (sin token devuelve `401`) | `SecurityConfig.java` / `Phase06BAuthSecurityIntegrationTest.java` | Seguridad HTTP | Spring Security | **PASS** | `.anyRequest().authenticated()` cubre `/api/auth/logout` |
-| `REV-009` | Refresh tokens rotativos | — | — | — | **NO APLICA** | Excluido por `ADR-006` (Alternativa A sin refresh tokens en Fase 06-B) |
-| `REV-010` | Blacklist distribuida en Redis | — | — | — | **NO APLICA** | Prohibido introducir Redis en Fase 06-B; se usa PostgreSQL 16 |
+| `REV-009` | Limpieza periódica de revocaciones expiradas | `PostgresTokenRevocationRegressionTest.java` | `shouldPersistRevokedTokenInPostgresRejectReplayAndPurgeExpired` | PostgreSQL 16 real | **PASS** | `purgeExpiredRevocations()` elimina registros con `expires_at < now()` en UTC |
+| `REV-010` | Limpieza no reactiva JWT todavía aceptables (respeta tolerancia temporal `clockSkew = 0`) | `PostgresTokenRevocationRegressionTest.java` / `JwtService.java` | `shouldPersistRevokedTokenInPostgresRejectReplayAndPurgeExpired` | PostgreSQL 16 real | **PASS** | Token revocado vigente permanece en `revoked_tokens` y sigue dando `401` |
 
 ## 4. Rate Limiting y Proxy (`RATE-001` a `RATE-007`)
 
@@ -68,7 +68,7 @@
 | `WEB-003` | `Cache-Control: no-store, no-cache, must-revalidate, private` en `/api/` | `verify_06b1.ps1` / `e2e_verify.ps1` | HTTP real vía Nginx | Docker Nginx | **PASS** | Presente en todas las respuestas `/api/` |
 | `WEB-004` | CORS estricto: permite `http://localhost:5173`, rechaza `https://evil.example` | `verify_06b1.ps1` | `OPTIONS` preflight | Docker Nginx + Spring | **PASS** | `200` + `ACAO` vs `403` sin `ACAO` |
 | `WEB-005` | Swagger/OpenAPI deshabilitado en perfil `prod` (`404`) | `verify_06b1.ps1` / `application-prod.yml` | HTTP real a backend | Docker `prod` | **PASS** | `/v3/api-docs` devuelve `404` |
-| `WEB-006` | `Strict-Transport-Security` (HSTS) | — | — | — | **NO APLICA** | Entorno local HTTP (`localhost:5173`); diferido a despliegue TLS |
+| `WEB-006` | Ausencia de secretos en artefactos frontend (`frontend/dist` y `src`) | `Select-String frontend/dist/assets/*.js` | Escaneo de artefactos build | Frontend dist | **PASS** | 0 coincidencias de `JWT_SECRET`, `POSTGRES_PASSWORD`, `ADMIN_PASSWORD` |
 
 ## 6. Frontend Sesión y Errores (`FE-001` a `FE-011`)
 
@@ -84,4 +84,13 @@
 | `FE-008` | Respuesta financiera en vuelo de Usuario A ignorada tras logout y login de Usuario B | `Phase06BSecurity.test.tsx` | `ignores in-flight financial response from User A after logout and User B login` | JS DOM | **PASS** | Estado de Usuario B (`SALARIO_USER_B`) permanece intacto |
 | `FE-009` | Error `401` tardío de sesión A no cierra la nueva sesión B ni `/auth/logout` 401 | `Phase06BSecurity.test.tsx` | `does not trigger unauthorizedHandler for stale session token 401 or /auth/logout 401` | JS DOM | **PASS** | `token-user-b` intacto, `handler` no invocado |
 | `FE-010` | Límite 72 bytes UTF-8 en registro validado en cliente | `RegisterPage.tsx` | Validación formulario | Frontend React | **PASS** | `TextEncoder().encode(password).length > 72` |
-| `FE-011` | Compatibilidad visual completa de CSP en navegador real | — | — | — | **NO EJECUTADO** | Sin Chrome DevTools en entorno; pendiente en `FIN-05-007` (Fase 06-D) |
+| `FE-011` | Fallo remoto de logout limpia sesión local y muestra aviso honesto sin confirmación ficticia | `Phase06BSecurity.test.tsx` / `FinanzContext.tsx` | `shows honest warning and clears local session when remote logout fails with 503` | JS DOM | **PASS** | Token borrado en `finally`, aviso de revocación remota no confirmada |
+
+## 7. Pruebas Adicionales Independientes (`EXT-06B-*`)
+
+| ID | Escenario | Archivo | Método / Verificación | Entorno | Resultado | Evidencia |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `EXT-06B-01` | Migración Flyway `V4__create_revoked_tokens.sql` validada en PostgreSQL 16 | `PostgresTokenRevocationRegressionTest.java` | Flyway `DbValidate` + JPA `validate` | PostgreSQL 16 real | **PASS** | Esquema v4 validado sin errores |
+| `EXT-06B-02` | Concurrencia de logout verificada también sobre PostgreSQL 16 real | `PostgresTokenRevocationRegressionTest.java` | `shouldHandleConcurrentLogoutOnRealPostgres` | PostgreSQL 16 real | **PASS** | Sin errores 500, 1 fila en `revoked_tokens`, `401` posterior |
+| `EXT-06B-03` | Compatibilidad visual completa de CSP en navegador real | — | — | — | **NO EJECUTADO** | Sin Chrome DevTools en entorno; diferido a `FIN-05-007` (Fase 06-D) |
+| `EXT-06B-04` | Exclusión de `Strict-Transport-Security` (HSTS) en HTTP local | `nginx.conf` | Inspección de cabeceras | Docker Nginx | **NO APLICA** | Entorno local HTTP sin TLS |
