@@ -11,6 +11,13 @@ backend/target/
 # Node / Frontend
 frontend/node_modules/
 frontend/dist/
+frontend/coverage/
+frontend/tsconfig.tsbuildinfo
+
+# Playwright E2E
+tests/e2e-browser/node_modules/
+tests/e2e-browser/playwright-report/
+tests/e2e-browser/test-results/
 
 # IDE
 .idea/
