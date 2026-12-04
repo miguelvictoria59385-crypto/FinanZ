@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.finanz.api.entity.Category;
 import com.finanz.api.entity.enums.TransactionType;
 import com.finanz.api.repository.CategoryRepository;
+import com.finanz.api.security.AuthRateLimiter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,11 +33,15 @@ class SecurityAndIsolationIntegrationTest {
     @Autowired
     private CategoryRepository categoryRepository;
 
+    @Autowired
+    private AuthRateLimiter authRateLimiter;
+
     private Long baseExpenseCategoryId;
     private Long baseIncomeCategoryId;
 
     @BeforeEach
     void ensureBaseCategories() {
+        authRateLimiter.resetAll();
         baseExpenseCategoryId = categoryRepository.findAllByUserIsNullOrderByTypeAscNameAsc()
                 .stream()
                 .filter(c -> c.getType() == TransactionType.EXPENSE)
@@ -84,7 +89,37 @@ class SecurityAndIsolationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"fullName\":\"Alex Rivera\",\"currency\":\"COP\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fullName").value("Alex Rivera"));
+                .andExpect(jsonPath("$.fullName").value("Alex Rivera"))
+                .andExpect(jsonPath("$.currency").value("COP"));
+
+        // 2b. DEC-05-001 COP-only monetary policy validation on register and profile update
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"User COP\",\"email\":\"cop_ok@finanz.app\",\"password\":\"Password123!\",\"currency\":\"COP\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.user.currency").value("COP"));
+
+        for (String invalidCurrency : new String[]{"USD", "EUR", "XYZ"}) {
+            mockMvc.perform(post("/api/auth/register")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(String.format("{\"fullName\":\"User Bad\",\"email\":\"bad_%s@finanz.app\",\"password\":\"Password123!\",\"currency\":\"%s\"}", invalidCurrency, invalidCurrency)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.validationErrors.currency").exists());
+
+            mockMvc.perform(put("/api/users/me")
+                            .header("Authorization", "Bearer " + tokenA)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(String.format("{\"fullName\":\"Alex Rivera\",\"currency\":\"%s\"}", invalidCurrency)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.validationErrors.currency").exists());
+        }
+
+        mockMvc.perform(put("/api/users/me")
+                        .header("Authorization", "Bearer " + tokenA)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Alex Rivera\",\"currency\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.validationErrors.currency").exists());
 
         // 3. Monetary validation (amount <= 0 rejected)
         String invalidTx = String.format("""
@@ -169,7 +204,27 @@ class SecurityAndIsolationIntegrationTest {
                         .header("Authorization", "Bearer " + tokenB))
                 .andExpect(status().isNotFound());
 
-        // 8. Dashboard & Statistics
+        // 8. Dashboard & Statistics + Search regression checks (null, empty, mixed-case, no-match, pagination)
+        mockMvc.perform(get("/api/transactions")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+
+        mockMvc.perform(get("/api/transactions?search=")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+
+        mockMvc.perform(get("/api/transactions?search=mErCaDo&type=EXPENSE&page=0&size=5")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        mockMvc.perform(get("/api/transactions?search=SinResultadosXYZ")
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+
         mockMvc.perform(get("/api/dashboard/summary?month=12&year=2026")
                         .header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())

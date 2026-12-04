@@ -10,8 +10,7 @@ public record UpdateProfileRequest(
         String fullName,
 
         @NotBlank(message = "La moneda es obligatoria.")
-        @Pattern(regexp = "COP|USD|EUR", message = "La moneda debe ser COP, USD o EUR.")
+        @Pattern(regexp = "COP", message = "En FinanZ V1.0 únicamente se admite la moneda COP.")
         String currency
 ) {
 }
-

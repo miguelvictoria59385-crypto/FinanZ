@@ -150,9 +150,9 @@ class BudgetAndGoalCalculationTest {
         goal.setCurrentAmount(new BigDecimal("800.00"));
         goal.setStatus(GoalStatus.IN_PROGRESS);
 
-        when(savingGoalRepository.findByIdAndUserId(5L, 1L)).thenReturn(Optional.of(goal));
+        when(savingGoalRepository.findByIdAndUserIdForUpdate(5L, 1L)).thenReturn(Optional.of(goal));
         when(userRepository.getReferenceById(1L)).thenReturn(testUser);
-        when(contributionRepository.save(any(GoalContribution.class))).thenAnswer(inv -> {
+        when(contributionRepository.saveAndFlush(any(GoalContribution.class))).thenAnswer(inv -> {
             GoalContribution c = inv.getArgument(0);
             c.setId(99L);
             return c;

@@ -2,6 +2,7 @@ package com.finanz.api.dto.auth;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
@@ -15,8 +16,13 @@ public record RegisterRequest(
         String email,
 
         @NotBlank(message = "La contraseña es obligatoria.")
-        @Size(min = 8, max = 100, message = "La contraseña debe tener entre 8 y 100 caracteres.")
-        String password
-) {
-}
+        @Size(min = 8, max = 72, message = "La contraseña debe tener entre 8 y 72 caracteres.")
+        String password,
 
+        @Pattern(regexp = "COP", message = "En FinanZ V1.0 únicamente se admite la moneda COP.")
+        String currency
+) {
+    public RegisterRequest(String fullName, String email, String password) {
+        this(fullName, email, password, null);
+    }
+}

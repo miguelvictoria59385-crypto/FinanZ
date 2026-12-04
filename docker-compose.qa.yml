@@ -1,0 +1,89 @@
+services:
+  qa-db:
+    image: postgres:16-alpine
+    container_name: finanz-qa-db
+    environment:
+      POSTGRES_DB: finanz_qa_db
+      POSTGRES_USER: finanz_qa_admin
+      POSTGRES_PASSWORD: qa_ephemeral_pg_password_2026
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finanz_qa_admin -d finanz_qa_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    mem_limit: 512m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - finanz-qa-data
+
+  qa-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: finanz-qa-backend
+    depends_on:
+      qa-db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://qa-db:5432/finanz_qa_db
+      SPRING_DATASOURCE_USERNAME: finanz_qa_admin
+      SPRING_DATASOURCE_PASSWORD: qa_ephemeral_pg_password_2026
+      SPRING_FLYWAY_ENABLED: "true"
+      TRUSTED_PROXIES: 127.0.0.1/32,::1/128,qa-frontend,frontend
+      JWT_SECRET: QA_Ephemeral_HS512_Secret_Key_At_Least_64_Bytes_Long_For_Playwright_2026
+      JWT_EXPIRATION_MS: "1800000"
+      CORS_ALLOWED_ORIGINS: http://localhost:15173
+      ADMIN_EMAIL: admin-qa@finanz.app
+      ADMIN_PASSWORD: QaAdminPassword123!
+      ADMIN_NAME: Administrador QA FinanZ
+      AUTH_RATE_LIMIT_ENABLED: "false"
+    ports:
+      - "127.0.0.1:18080:8080"
+    mem_limit: 768m
+    cpus: 1.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    networks:
+      finanz-qa-edge:
+        aliases:
+          - backend
+      finanz-qa-data:
+
+  qa-frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api
+    container_name: finanz-qa-frontend
+    depends_on:
+      - qa-backend
+    ports:
+      - "127.0.0.1:15173:80"
+    mem_limit: 192m
+    cpus: 0.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - finanz-qa-edge
+
+networks:
+  finanz-qa-edge:
+    driver: bridge
+  finanz-qa-data:
+    driver: bridge
+    internal: true

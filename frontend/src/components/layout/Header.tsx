@@ -24,7 +24,7 @@ const ROUTE_META: Record<string, { title: string; showPeriod: boolean }> = {
 export function Header({ onOpenMobileMenu }: HeaderProps) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { user, selectedPeriod, setSelectedPeriod, notifications, markAllNotificationsRead, logoutDemo } =
+  const { user, selectedPeriod, setSelectedPeriod, notifications, markAllNotificationsRead, logout } =
     useFinanz();
 
   const [notifOpen, setNotifOpen] = useState(false);
@@ -33,9 +33,9 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
   const meta = ROUTE_META[pathname] || { title: 'FinanZ', showPeriod: false };
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setProfileOpen(false);
-    logoutDemo();
+    await logout();
     navigate('/login');
   };
 
@@ -103,19 +103,28 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
                 )}
               </div>
               <div className="space-y-2">
-                {notifications.map((n) => (
-                  <div
-                    key={n.id}
-                    className={`rounded-xl border p-2.5 text-xs ${n.read ? 'border-finanz-border bg-finanz-surface/40' : 'border-finanz-primary/25 bg-finanz-surface'
+                {notifications.length === 0 ? (
+                  <p className="px-1 py-2 text-xs text-finanz-muted">
+                    No tienes alertas ni notificaciones pendientes.
+                  </p>
+                ) : (
+                  notifications.map((n) => (
+                    <div
+                      key={n.id}
+                      className={`rounded-xl border p-2.5 text-xs ${
+                        n.read
+                          ? 'border-finanz-border bg-finanz-surface/40'
+                          : 'border-finanz-primary/25 bg-finanz-surface'
                       }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-finanz-text">{n.title}</span>
-                      <span className="text-[10px] text-finanz-muted">{n.timeLabel}</span>
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-finanz-text">{n.title}</span>
+                        <span className="text-[10px] text-finanz-muted">{n.timeLabel}</span>
+                      </div>
+                      <p className="mt-1 text-finanz-muted">{n.message}</p>
                     </div>
-                    <p className="mt-1 text-finanz-muted">{n.message}</p>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
           )}
@@ -134,7 +143,9 @@ export function Header({ onOpenMobileMenu }: HeaderProps) {
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-finanz-primary/20 text-xs font-bold text-finanz-secondary">
               {user.avatarInitials}
             </div>
-            <span className="hidden text-xs font-medium text-finanz-text sm:inline">{user.fullName}</span>
+            <span className="hidden text-xs font-medium text-finanz-text sm:inline">
+              {user.fullName || user.email}
+            </span>
             <ChevronDown className="h-3.5 w-3.5 text-finanz-muted" />
           </button>
 

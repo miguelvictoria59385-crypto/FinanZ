@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import { ShieldCheck, Wallet } from 'lucide-react';
+import { IS_DEMO_MODE } from '../../context/FinanzContext';
 
 interface AuthShellProps {
   title: string;
@@ -26,7 +27,11 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
 
         <div className="flex items-center justify-center gap-2 text-xs text-finanz-muted">
           <ShieldCheck className="h-4 w-4 text-finanz-primary" />
-          <span>Modo demostración visual · Datos ficticios en COP</span>
+          <span>
+            {IS_DEMO_MODE
+              ? 'Modo demostración visual · Datos ficticios en COP'
+              : 'Conexión segura JWT · FinanZ'}
+          </span>
         </div>
       </div>
     </div>

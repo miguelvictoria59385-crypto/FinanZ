@@ -4,31 +4,48 @@ import { ArrowLeft, Mail } from 'lucide-react';
 import { AlertMessage, Button, Input } from '../../components/ui';
 import { AuthShell } from './AuthShell';
 
+const IS_DEMO_MODE = import.meta.env.VITE_DEMO_MODE === 'true';
+
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
-  const [sent, setSent] = useState(false);
+  const [demoSent, setDemoSent] = useState(false);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError('Ingresa un correo electrónico válido para enviar el enlace.');
+    if (!IS_DEMO_MODE) {
       return;
     }
-    setSent(true);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError('Ingresa un correo electrónico válido para la demostración.');
+      return;
+    }
+    setDemoSent(true);
   };
 
   return (
     <AuthShell
       title="Recuperar contraseña"
-      subtitle="Te enviaremos instrucciones para restablecer el acceso a tu cuenta"
+      subtitle="Restablecimiento de acceso a tu cuenta FinanZ"
     >
-      {sent ? (
+      {!IS_DEMO_MODE ? (
         <div className="space-y-4">
-          <AlertMessage variant="success" title="Enlace enviado">
-            Si existe una cuenta asociada a <strong>{email}</strong>, recibirás un correo con las instrucciones en
-            unos minutos.
+          <AlertMessage variant="warning" title="Funcionalidad aún no disponible">
+            La recuperación automática de contraseña por correo electrónico todavía no está habilitada en esta versión
+            del sistema. Si olvidaste tu acceso, contacta al administrador de la plataforma.
+          </AlertMessage>
+          <Link to="/login" className="block">
+            <Button variant="secondary" className="w-full" leftIcon={<ArrowLeft className="h-4 w-4" />}>
+              Volver a iniciar sesión
+            </Button>
+          </Link>
+        </div>
+      ) : demoSent ? (
+        <div className="space-y-4">
+          <AlertMessage variant="info" title="[Modo Demostración] Simulación completada">
+            En modo demostración no se envían correos reales. En un entorno con SMTP habilitado se enviaría un enlace
+            a <strong>{email}</strong>.
           </AlertMessage>
           <Link to="/login" className="block">
             <Button variant="secondary" className="w-full" leftIcon={<ArrowLeft className="h-4 w-4" />}>
@@ -38,6 +55,10 @@ export function ForgotPasswordPage() {
         </div>
       ) : (
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <AlertMessage variant="info" title="Modo demostración">
+            Esta simulación no envía correos electrónicos reales.
+          </AlertMessage>
+
           <Input
             label="Correo electrónico registrado"
             name="email"
@@ -50,7 +71,7 @@ export function ForgotPasswordPage() {
           />
 
           <Button type="submit" className="w-full" size="lg">
-            Enviar enlace de recuperación
+            Simular recuperación (Demo)
           </Button>
 
           <Link
@@ -65,4 +86,3 @@ export function ForgotPasswordPage() {
     </AuthShell>
   );
 }
-

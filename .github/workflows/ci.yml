@@ -1,0 +1,289 @@
+name: FinanZ CI — QA, Coverage, Security & E2E
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finanz-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend-qa:
+    name: Frontend Typecheck, Coverage & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4.2.2
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4.1.0
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Vitest unit & integration suite with V8 coverage gate
+        run: npm run test:coverage
+
+      - name: Production Vite build
+        run: npm run build
+
+      - name: Production dependency audit (fail on critical)
+        run: npm audit --omit=dev --audit-level=critical
+
+      - name: Generate Frontend CycloneDX SBOM
+        run: npx --yes @cyclonedx/cyclonedx-npm --output-file ../frontend-bom.cdx.json
+
+      - name: Upload Frontend coverage & SBOM artifacts
+        uses: actions/upload-artifact@v4.4.3
+        with:
+          name: frontend-qa-artifacts
+          path: |
+            frontend/coverage/
+            frontend-bom.cdx.json
+          retention-days: 14
+
+  backend-qa:
+    name: Backend JUnit & JaCoCo Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4.2.2
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4.5.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Run Maven verify (JUnit + JaCoCo 80% line / 70% branch gate)
+        run: mvn -B verify
+
+      - name: Generate Backend CycloneDX SBOM
+        run: mvn -B -q org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom -DoutputDirectory=target/sbom -DoutputName=backend-bom.cdx
+
+      - name: Upload Backend JaCoCo & SBOM artifacts
+        uses: actions/upload-artifact@v4.4.3
+        with:
+          name: backend-qa-artifacts
+          path: |
+            backend/target/site/jacoco/
+            backend/target/sbom/
+          retention-days: 14
+
+  postgres-security-qa:
+    name: PostgreSQL 16 Real DB & Least-Privilege Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: finanz_ci_db
+          POSTGRES_USER: finanz_dba
+          POSTGRES_PASSWORD: ci_synthetic_dba_pw_2026
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U finanz_dba -d finanz_ci_db"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4.2.2
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4.5.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Provision least-privilege PostgreSQL roles
+        env:
+          PGPASSWORD: ci_synthetic_dba_pw_2026
+        run: |
+          psql -h localhost -U finanz_dba -d finanz_ci_db \
+            -v migration_password="ci_synthetic_migration_pw_2026" \
+            -v app_password="ci_synthetic_app_pw_2026" \
+            -f infra/postgres/01-provision-roles.sql
+
+      - name: Run Flyway migrations and PostgreSQL functional/concurrency tests (finanz_migration)
+        working-directory: backend
+        env:
+          PG_TEST_URL: jdbc:postgresql://localhost:5432/finanz_ci_db
+          PG_TEST_USER: finanz_migration
+          PG_TEST_PASSWORD: ci_synthetic_migration_pw_2026
+          SPRING_FLYWAY_ENABLED: "true"
+          JWT_SECRET: CI_Synthetic_HS512_Secret_Key_At_Least_64_Bytes_Long_For_GitHub_Actions_2026
+        run: mvn -B test -Dtest="PostgresTransactionSearchRegressionTest,PostgresTokenRevocationRegressionTest,PostgresFinancialConcurrencyIntegrationTest"
+
+      - name: Run PostgreSQL least-privilege tests (finanz_app)
+        working-directory: backend
+        env:
+          PG_TEST_URL: jdbc:postgresql://localhost:5432/finanz_ci_db
+          PG_TEST_USER: finanz_app
+          PG_TEST_PASSWORD: ci_synthetic_app_pw_2026
+          SPRING_FLYWAY_ENABLED: "false"
+          PG_LEAST_PRIV_TEST: "true"
+          JWT_SECRET: CI_Synthetic_HS512_Secret_Key_At_Least_64_Bytes_Long_For_GitHub_Actions_2026
+        run: mvn -B test -Dtest="PostgresLeastPrivilegeIntegrationTest"
+
+  security-sca:
+    name: Security SCA, Config & Secret Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java 17 and Maven cache for offline Trivy POM resolution
+        uses: actions/setup-java@v4.5.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Populate local Maven cache
+        working-directory: backend
+        run: mvn -B -q dependency:go-offline
+
+      - name: Build frontend and backend images & pull PostgreSQL base image
+        run: |
+          docker build -t finanz-frontend:ci ./frontend
+          docker build -t finanz-backend:ci ./backend
+          docker pull postgres:16-alpine
+
+      - name: Trivy 0.77.0 filesystem full scan (vuln, misconfig, secret — without --ignore-unfixed)
+        run: |
+          mkdir -p trivy-reports
+          docker run --rm \
+            -v trivy-cache:/root/.cache \
+            -v "$HOME/.m2:/root/.m2:ro" \
+            -v "${{ github.workspace }}:/workspace:ro" \
+            -v "${{ github.workspace }}/trivy-reports:/out" \
+            ghcr.io/aquasecurity/trivy:0.77.0 --timeout 10m fs \
+            --scanners vuln,misconfig,secret --severity CRITICAL,HIGH \
+            --skip-dirs "**/node_modules" --skip-dirs "**/target" --skip-dirs "**/.git" \
+            --format json -o /out/trivy-fs.json /workspace
+          docker run --rm \
+            -v trivy-cache:/root/.cache \
+            -v "$HOME/.m2:/root/.m2:ro" \
+            -v "${{ github.workspace }}:/workspace:ro" \
+            ghcr.io/aquasecurity/trivy:0.77.0 --timeout 10m fs \
+            --scanners secret --severity CRITICAL,HIGH --exit-code 1 \
+            --skip-dirs "**/node_modules" --skip-dirs "**/target" --skip-dirs "**/.git" \
+            /workspace
+
+      - name: Trivy 0.77.0 container image scans (frontend, backend, postgres — without --ignore-unfixed)
+        run: |
+          for pair in "finanz-frontend:ci trivy-frontend.json" "finanz-backend:ci trivy-backend.json" "postgres:16-alpine trivy-postgres.json"; do
+            set -- $pair
+            echo "=== Scanning $1 ==="
+            docker run --rm \
+              -v trivy-cache:/root/.cache \
+              -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "${{ github.workspace }}/trivy-reports:/out" \
+              ghcr.io/aquasecurity/trivy:0.77.0 --timeout 10m image \
+              --severity CRITICAL,HIGH --format json -o "/out/$2" "$1"
+          done
+
+      - name: Upload Trivy security reports
+        if: always()
+        uses: actions/upload-artifact@v4.4.3
+        with:
+          name: trivy-security-reports
+          path: trivy-reports/
+          retention-days: 14
+
+      - name: Gitleaks secret scan
+        uses: gitleaks/gitleaks-action@v2.3.7
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  e2e-playwright:
+    name: Full-Stack Real-Browser E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs:
+      - frontend-qa
+      - backend-qa
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4.2.2
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4.1.0
+        with:
+          node-version: "20"
+
+      - name: Start isolated QA stack
+        run: docker compose -p finanz-qa -f docker-compose.qa.yml up -d --build
+
+      - name: Wait for QA backend & frontend health
+        run: |
+          for i in $(seq 1 60); do
+            API_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:15173/api/health || true)
+            if [ "$API_CODE" = "200" ] || [ "$API_CODE" = "401" ]; then
+              if curl -fsS http://127.0.0.1:15173/ >/dev/null 2>&1; then
+                echo "QA stack ready (API HTTP $API_CODE)"
+                exit 0
+              fi
+            fi
+            sleep 3
+          done
+          echo "QA stack failed to become ready"
+          docker compose -p finanz-qa -f docker-compose.qa.yml logs --tail=80
+          exit 1
+
+      - name: Install Playwright & run real-browser E2E
+        working-directory: tests/e2e-browser
+        env:
+          E2E_BASE_URL: http://127.0.0.1:15173
+          E2E_SCREENSHOT_DIR: /tmp/finanz-e2e-screenshots
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4.4.3
+        with:
+          name: playwright-failure-artifacts
+          path: |
+            tests/e2e-browser/playwright-report/
+            /tmp/finanz-e2e-screenshots/
+          retention-days: 7
+
+      - name: Tear down isolated QA stack
+        if: always()
+        run: docker compose -p finanz-qa -f docker-compose.qa.yml down -v
+

@@ -27,8 +27,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
               AND (:categoryId IS NULL OR c.id = :categoryId)
               AND (:startDate IS NULL OR t.transactionDate >= :startDate)
               AND (:endDate IS NULL OR t.transactionDate <= :endDate)
-              AND (:search IS NULL OR LOWER(COALESCE(t.description, '')) LIKE LOWER(CONCAT('%', :search, '%'))
-                   OR LOWER(c.name) LIKE LOWER(CONCAT('%', :search, '%')))
+              AND (:searchPattern = '' OR LOWER(COALESCE(t.description, '')) LIKE :searchPattern
+                   OR LOWER(c.name) LIKE :searchPattern)
             """)
     Page<Transaction> findFilteredByUser(
             @Param("userId") Long userId,
@@ -36,7 +36,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             @Param("categoryId") Long categoryId,
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate,
-            @Param("search") String search,
+            @Param("searchPattern") String searchPattern,
             Pageable pageable
     );
 

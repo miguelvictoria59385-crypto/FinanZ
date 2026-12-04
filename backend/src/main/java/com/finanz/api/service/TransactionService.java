@@ -65,10 +65,12 @@ public class TransactionService {
                 Sort.by(Sort.Order.desc("transactionDate"), Sort.Order.desc("id"))
         );
 
-        String normalizedSearch = (search != null && !search.isBlank()) ? search.trim() : null;
+        String searchPattern = (search != null && !search.isBlank())
+                ? "%" + search.trim().toLowerCase() + "%"
+                : "";
 
         Page<Transaction> result = transactionRepository.findFilteredByUser(
-                userId, type, categoryId, startDate, endDate, normalizedSearch, pageable
+                userId, type, categoryId, startDate, endDate, searchPattern, pageable
         );
 
         return new PageResponse<>(
