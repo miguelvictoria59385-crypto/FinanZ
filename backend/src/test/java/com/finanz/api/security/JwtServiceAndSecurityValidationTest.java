@@ -232,5 +232,17 @@ class JwtServiceAndSecurityValidationTest {
         spoofedExternal.addHeader("X-Real-IP", "10.0.0.1");
         spoofedExternal.addHeader("X-Forwarded-For", "10.0.0.1");
         assertThat(resolver.resolveClientIp(spoofedExternal)).isEqualTo("198.51.100.25");
+
+        // Untrusted private network outside 172.16.0.0/12 must not spoof origin
+        MockHttpServletRequest untrustedPrivate = new MockHttpServletRequest();
+        untrustedPrivate.setRemoteAddr("192.168.1.50");
+        untrustedPrivate.addHeader("X-Real-IP", "8.8.8.8");
+        assertThat(resolver.resolveClientIp(untrustedPrivate)).isEqualTo("192.168.1.50");
+
+        // IPv6 loopback proxy is trusted
+        MockHttpServletRequest ipv6Loopback = new MockHttpServletRequest();
+        ipv6Loopback.setRemoteAddr("0:0:0:0:0:0:0:1");
+        ipv6Loopback.addHeader("X-Real-IP", "2001:db8::1");
+        assertThat(resolver.resolveClientIp(ipv6Loopback)).isEqualTo("2001:db8::1");
     }
 }

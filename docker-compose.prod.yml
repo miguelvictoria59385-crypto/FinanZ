@@ -1,0 +1,23 @@
+# Overlay de produccion FinanZ (Fase 06-C: INF-06-003 + INF-06-002)
+# Uso: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# En produccion solo Nginx (frontend) expone puerto; db y backend permanecen aislados en finanz-network.
+
+services:
+  db:
+    ports: !reset []
+
+  backend:
+    ports: !reset []
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_FLYWAY_ENABLED: "false"
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: ${DB_APP_USER}
+      SPRING_DATASOURCE_PASSWORD: ${DB_APP_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-1800000}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@finanz.app}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      ADMIN_NAME: ${ADMIN_NAME:-Administrador FinanZ}
+
