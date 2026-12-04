@@ -3,7 +3,7 @@ param(
   [string]$TargetContainer = "finanz-dr-db",
   [string]$TargetDb = "finanz_dr_db",
   [string]$TargetUser = "finanz_admin",
-  [switch]$ForceLiveOverwrite
+  [string]$LiveOverwriteConfirmation = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -12,8 +12,8 @@ if (-not (Test-Path $BackupFile)) {
   throw "Backup file not found: $BackupFile"
 }
 
-if ($TargetContainer -eq "finanz-db" -and -not $ForceLiveOverwrite) {
-  throw "SAFETY GUARD: Refusing to restore directly into live container 'finanz-db' without -ForceLiveOverwrite."
+if ($TargetContainer -eq "finanz-db" -and $LiveOverwriteConfirmation -ne "RESTORE-LIVE-FINANZ-CONFIRMED") {
+  throw "SAFETY GUARD: Refusing to restore directly into live container 'finanz-db'. Explicit token 'RESTORE-LIVE-FINANZ-CONFIRMED' is required after stopping backend."
 }
 
 $checksumFile = "${BackupFile}.sha256"
