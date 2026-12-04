@@ -18,3 +18,4 @@ Directorio de capturas (fuera de Git): `C:\Users\Miguel\.finanz-backups\screensh
 | 8 | `03-dashboard-mobile.png` | Dashboard Móvil (`390x844`) | Navegación inferior fija, selector `Periodo móvil`, `scrollWidth <= 392` tras fix `min-w-0` + `overflow-x-auto` |
 
 Estado: **APROBADO PARA REVISIÓN DE PROPIETARIO**.
+

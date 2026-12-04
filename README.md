@@ -1,34 +1,105 @@
-# FinanZ — Gestión de Finanzas Personales
+# FinanZ — Plataforma Full Stack de Gestión Financiera Personal
 
-Aplicación web Full Stack para la gestión de finanzas personales dirigida a estudiantes y jóvenes.
+**Versión:** `V1.0.0`  
+**Autores:** Miguel Ángel Victoria Orozco y Santiago Cruz  
+**Repositorio:** `https://github.com/miguelvictoria59385-crypto/FinanZ`
 
-## Stack Tecnológico
+---
 
-- **Frontend:** React 18, Vite, React Router, Axios, Nginx.
-- **Backend:** Java 17, Spring Boot 3.3, Spring Security (JWT), Spring Data JPA, Hibernate, Flyway.
-- **Base de Datos:** PostgreSQL 16.
-- **Infraestructura:** Docker & Docker Compose.
+## 1. Descripción y Problema que Resuelve
 
-## Ejecución rápida con Docker Compose
+**FinanZ** es una aplicación web Full Stack para la gestión de finanzas personales en **pesos colombianos (COP)**, diseñada para centralizar el control de ingresos, gastos, presupuestos mensuales, metas de ahorro y estadísticas financieras con aislamiento estricto por usuario.
 
-1. Copia `.env.example` a `.env` (ya se incluye un `.env` configurado para desarrollo local):
+Resuelve la dispersión de registros financieros en hojas de cálculo manuales y la ausencia de control presupuestario en tiempo real, ofreciendo trazabilidad persistente en PostgreSQL, cálculo atómico de balances y alertas automáticas al superar umbrales de presupuesto.
+
+## 2. Objetivos
+
+- Registrar y clasificar movimientos financieros (`INCOME` / `EXPENSE`) por categorías personalizadas y del sistema en moneda única **COP** (`BigDecimal`, escala 2, `HALF_UP`).
+- Definir presupuestos mensuales por categoría y generar alertas preventivas y de exceso.
+- Gestionar metas de ahorro con aportes concurrentes seguros (bloqueo pesimista en base de datos).
+- Visualizar indicadores y gráficos en tiempo real en escritorio, tablet y móvil.
+- Garantizar autenticación JWT HS512 con revocación persistente, mínimo privilegio PostgreSQL y aislamiento multiusuario.
+
+## 3. Características Principales
+
+- **Autenticación y Sesión:** Registro, login, perfil de usuario, cierre de sesión con revocación persistente (`revoked_tokens`) y manejo de expiración (`401`).
+- **Dashboard y Estadísticas:** Balance neto, resumen mensual, gráficos interactivos (`Recharts`) y diseño responsive (`1440px`, `768px`, `390px`).
+- **Transacciones y Categorías:** CRUD completo, filtros por tipo, categoría, rango de fechas y búsqueda de texto compatible con PostgreSQL.
+- **Presupuestos y Metas:** Seguimiento de consumo porcentual, creación de metas y aportes atómicos sin condiciones de carrera.
+- **Administración:** Panel de métricas globales exclusivo para rol `ADMIN`.
+
+![Dashboard FinanZ](docs/assets/01-dashboard-desktop.png)
+
+## 4. Arquitectura y Stack Tecnológico
+
+```mermaid
+flowchart LR
+  U[Navegador Web] -->|HTTP :5173| N[Nginx Reverse Proxy + SPA React]
+  N -->|Static Assets| FE[React 18 + TS + Vite + Tailwind]
+  N -->|/api/*| BE[Spring Boot 3.3.5 + Java 17]
+  BE -->|finanz_app DML / finanz_migration DDL| DB[(PostgreSQL 16 + Flyway)]
+```
+
+- **Frontend:** React 18, TypeScript 5.6, Vite 5.4, Tailwind CSS 3.4, React Router 6.30.6, Axios, Recharts, Lucide React, Nginx Alpine.
+- **Backend:** Java 17, Spring Boot 3.3.5, Spring Security (JWT HS512), Spring Data JPA, Hibernate, Flyway.
+- **Base de Datos:** PostgreSQL 16 Alpine con separación de roles `finanz_migration` (DDL) y `finanz_app` (DML).
+- **Infraestructura y QA:** Docker Compose, JaCoCo, Vitest, Playwright, Trivy `0.77.0`, OSV-Scanner, Gitleaks, GitHub Actions.
+
+## 5. Requisitos, Instalación y Ejecución con Docker
+
+### Requisitos
+- Git
+- Docker Desktop / Docker Engine + Docker Compose v2
+
+### Instalación rápida
+1. Clonar el repositorio:
    ```bash
-   cp .env.example .env
+   git clone https://github.com/miguelvictoria59385-crypto/FinanZ.git
+   cd FinanZ
    ```
-2. Inicia todos los servicios (`db`, `backend`, `frontend`):
+2. Crear `.env` a partir de `.env.example` y reemplazar todos los marcadores `REPLACE_WITH_*` con contraseñas fuertes y un secreto `JWT_SECRET` de al menos 64 bytes (`openssl rand -hex 32`).
+3. Provisionar roles PostgreSQL y levantar el stack (ver procedimiento completo en [`docs/GUIA_INSTALACION.md`](docs/GUIA_INSTALACION.md)):
    ```bash
-   docker compose up --build
+   docker compose up -d --build
    ```
-3. Accede a la aplicación en:
-   - **Frontend:** `http://localhost:5173`
-   - **Backend API:** `http://localhost:8080/api`
-   - **Swagger UI:** `http://localhost:8080/swagger-ui.html`
+4. Acceder a la aplicación en **`http://localhost:5173`** (el backend corre en red interna `finanz-data` detrás de Nginx en `/api`).
 
-## Credenciales iniciales de Administrador
+## 6. Ejecución de Pruebas y Cobertura
 
-Configuradas mediante variables de entorno en `.env`:
-- **Email:** `admin@finanz.app`
-- **Contraseña:** `Admin12345!`
+- **Backend (H2 + JaCoCo):** `cd backend && mvn verify` -> **28/28** pruebas aprobadas; cobertura **90.55% líneas** / **70.18% ramas**.
+- **PostgreSQL 16 Real (mínimo privilegio):** **7/7** pruebas aprobadas (`5/5` bajo `finanz_migration` + `2/2` bajo `finanz_app` con `PG_LEAST_PRIV_TEST=true`, `0` omitidas).
+- **Frontend (Vitest + V8):** `cd frontend && npm run test:coverage` -> **28/28** pruebas aprobadas; cobertura **84.73% líneas / 80.56% funciones / 84.73% sentencias / 72.76% ramas**.
+- **E2E Navegador Real (Playwright):** `cd tests/e2e-browser && npx playwright test` -> **1/1** suite integral (`UI-001`..`UI-020`, responsive `1440x900`/`768x1024`/`390x844`, CSP y accesibilidad).
 
-> Los usuarios regulares (`USER`) pueden registrarse directamente desde `/register`.
+## 7. Seguridad Implementada
 
+- JWT HS512 con `jti`, `iss`, `aud`, expiración de 30 minutos y revocación persistente en PostgreSQL.
+- Fail-Closed en arranque sin secretos válidos, rate limiting en endpoints sensibles y auditoría SLF4J sin exposición de secretos.
+- Aislamiento multiusuario estricto por `userId` en servicios y repositorios.
+- Roles PostgreSQL de mínimo privilegio (`finanz_app` sin permisos DDL) y red `finanz-data` con `internal: true`.
+- Headers de seguridad en Nginx (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`).
+
+## 8. Estructura del Repositorio
+
+- `frontend/` — Aplicación React + Vite + Nginx (`Dockerfile`, `nginx.conf`).
+- `backend/` — API REST Spring Boot + Flyway (`pom.xml`, `src/main`, `src/test`).
+- `infra/postgres/` — Aprovisionamiento de roles y scripts de backup/restauración (`backup-db.*`, `restore-db.*`).
+- `tests/` — Pruebas E2E API (`e2e/`) y navegador real Playwright (`e2e-browser/`).
+- `docs/` — Manuales de entrega, reportes de fase, seguridad, operaciones y calidad.
+- `.github/workflows/ci.yml` — Pipeline de CI/CD.
+
+## 9. Documentación de Entrega
+
+- [`docs/MANUAL_TECNICO.md`](docs/MANUAL_TECNICO.md)
+- [`docs/MANUAL_USUARIO.md`](docs/MANUAL_USUARIO.md)
+- [`docs/GUIA_INSTALACION.md`](docs/GUIA_INSTALACION.md)
+- [`docs/ENTREGA_V1.0.md`](docs/ENTREGA_V1.0.md)
+- [`docs/GUIA_DEMOSTRACION.md`](docs/GUIA_DEMOSTRACION.md)
+- [`CHANGELOG.md`](CHANGELOG.md)
+
+## 10. Limitaciones Conocidas
+
+- **Uso académico / local (no producción pública):** El proxy local opera sobre HTTP (`localhost:5173`); antes de exposición pública requiere terminación TLS/HTTPS.
+- **Recuperación de contraseña:** El envío real de correo/tokens de recuperación no está implementado en V1.0.0; la ruta devuelve rechazo controlado sin simular recuperación ficticia.
+- **Dependencias con upgrades mayores pendientes:** `Spring Boot 3.3.5` (OSS EOL 2025-06-30) y `react-router-dom@6.30.6` requieren aprobación de upgrade mayor para remediación definitiva (ver [`docs/security/DEPENDENCY_AUDIT.md`](docs/security/DEPENDENCY_AUDIT.md)).
+- **Backups programados:** El script `infra/postgres/register-backup-task.ps1` se entrega listo para ejecución manual/autorizada por el propietario del host.

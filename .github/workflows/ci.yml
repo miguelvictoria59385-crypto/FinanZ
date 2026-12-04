@@ -250,9 +250,12 @@ jobs:
       - name: Wait for QA backend & frontend health
         run: |
           for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:15173/api/health >/dev/null 2>&1 && curl -fsS http://127.0.0.1:15173/ >/dev/null 2>&1; then
-              echo "QA stack ready"
-              exit 0
+            API_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:15173/api/health || true)
+            if [ "$API_CODE" = "200" ] || [ "$API_CODE" = "401" ]; then
+              if curl -fsS http://127.0.0.1:15173/ >/dev/null 2>&1; then
+                echo "QA stack ready (API HTTP $API_CODE)"
+                exit 0
+              fi
             fi
             sleep 3
           done

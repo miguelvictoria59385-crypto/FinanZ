@@ -20,15 +20,8 @@
 
 ---
 
-## 3. Fase 06-D — Quality Assurance, Cobertura y Auditoría Final
+## 3. Fase 06-D — Quality Assurance, Cobertura y Auditoría Final (**Cerrada en 06-D.1 para Entrega Académica**)
 
-1. **Objetivo:** Resolver `SEC-06-007`, `INF-06-004`, `FIN-05-007` y `QA-06-001`.
-2. **Alcance:** Actualizar `react-router-dom`, incorporar `JaCoCo` y `@vitest/coverage-v8`, ejecutar `Trivy`/`Dependency-Check`, definir estrategia de backup `pg_dump`, límites Docker y validación E2E en navegador real.
-3. **Dependencias:** Cierre de Fase 06-C.
-4. **Archivos afectados:** `backend/pom.xml`, `frontend/package.json`, `docker-compose.yml`, scripts de backup y CI.
-5. **Riesgos:** Cambios menores en `react-router-dom` si se sube a v7 (preferir parche 6.x compatible).
-6. **Orden:** (1) Parche dependencias; (2) Cobertura `JaCoCo`/`Vitest`; (3) Escaneo `Trivy`/SCA; (4) Validación visual navegador y E2E final.
-7. **Pruebas:** `npm audit` limpio en producción, reportes de cobertura generados, E2E + visual aprobados.
-8. **Criterios de aceptación:** Cero bloqueantes críticos o altos abiertos para producción.
-9. **Rollback:** Pinning de versiones previas en `package-lock.json`/`pom.xml`.
-10. **Finalización:** Dictamen de liberación a producción por Dirección Técnica.
+1. **Estado:** Cerrada para entrega académica, con observaciones y sin autorización de producción pública (`PHASE_06_D1_REPORT.md`, `FINAL_SECURITY_ASSESSMENT.md`, `RELEASE_SECURITY_CHECKLIST.md`).
+2. **Resultados verificados:** Backend JaCoCo `90.55%` líneas / `70.18%` ramas; Frontend Vitest V8 `84.73%` líneas / `80.56%` funciones / `72.76%` ramas; PostgreSQL 16 `7/7` pruebas bajo mínimo privilegio (`finanz_app`/`finanz_migration`); Playwright `1/1` local (`UI-001`..`UI-020`, `1440x900`/`768x1024`/`390x844`); `DR-001`..`DR-015` y guarda `RESTORE-LIVE-FINANZ-CONFIRMED`; CI remoto (`47443372987`) verde en Frontend, Backend, PostgreSQL 16 y Security SCA/Secrets (`trivy:0.77.0` sin `--ignore-unfixed` + `gitleaks`).
+3. **Observaciones abiertas (bloqueantes para producción pública / Fase futura):** Upgrade mayor de `Spring Boot 3.3.5 -> 3.4+/3.5+` y `react-router-dom 6.30.6 -> 7.18.7`, actualización de imágenes base Alpine/Postgres, `DS-0002` (`nginx-unprivileged`), TLS público y programación de backups en host destino (`register-backup-task.ps1`).
