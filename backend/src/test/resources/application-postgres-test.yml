@@ -9,8 +9,10 @@ spring:
       ddl-auto: validate
     open-in-view: false
   flyway:
-    enabled: true
+    enabled: ${SPRING_FLYWAY_ENABLED:true}
     locations: classpath:db/migration
+    user: ${PG_TEST_USER:finanz_user}
+    password: ${PG_TEST_PASSWORD:finanz_dev_password_2026}
 
 app:
   jwt:
