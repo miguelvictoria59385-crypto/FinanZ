@@ -7,23 +7,27 @@ import org.springframework.stereotype.Component;
 import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Component
 public class ClientIpResolver {
 
-    private final List<CidrRule> trustedProxyRules;
+    private static final long DNS_CACHE_TTL_MS = 10_000L;
+
+    private final List<ProxyMatcher> trustedProxyMatchers;
 
     public ClientIpResolver() {
-        this("127.0.0.1/32,::1/128,172.16.0.0/12");
+        this("127.0.0.1/32,::1/128,frontend");
     }
 
-    public ClientIpResolver(@Value("${app.security.trusted-proxies:127.0.0.1/32,::1/128,172.16.0.0/12}") String trustedProxiesRaw) {
-        this.trustedProxyRules = Arrays.stream(trustedProxiesRaw.split(","))
+    public ClientIpResolver(@Value("${app.security.trusted-proxies:127.0.0.1/32,::1/128,frontend}") String trustedProxiesRaw) {
+        this.trustedProxyMatchers = Arrays.stream(trustedProxiesRaw.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
-                .map(CidrRule::parse)
+                .map(ClientIpResolver::parseMatcher)
                 .toList();
     }
 
@@ -58,8 +62,8 @@ public class ClientIpResolver {
         }
         try {
             InetAddress address = InetAddress.getByName(ip.trim());
-            for (CidrRule rule : trustedProxyRules) {
-                if (rule.matches(address)) {
+            for (ProxyMatcher matcher : trustedProxyMatchers) {
+                if (matcher.matches(address)) {
                     return true;
                 }
             }
@@ -73,11 +77,58 @@ public class ClientIpResolver {
         if (candidate == null || candidate.isBlank() || candidate.length() > 64) {
             return false;
         }
-        String trimmed = candidate.trim();
-        return trimmed.matches("^[0-9a-fA-F:.]+$");
+        return candidate.trim().matches("^[0-9a-fA-F:.]+$");
     }
 
-    private record CidrRule(byte[] networkBytes, int prefixLength) {
+    private static ProxyMatcher parseMatcher(String entry) {
+        if (entry.contains("/") || entry.matches("^[0-9.]+$") || entry.contains(":")) {
+            return CidrRule.parse(entry);
+        }
+        return new HostnameMatcher(entry);
+    }
+
+    private interface ProxyMatcher {
+        boolean matches(InetAddress candidate);
+    }
+
+    private static final class HostnameMatcher implements ProxyMatcher {
+        private final String hostname;
+        private final AtomicReference<CachedResolution> cache = new AtomicReference<>();
+
+        private HostnameMatcher(String hostname) {
+            this.hostname = hostname;
+        }
+
+        @Override
+        public boolean matches(InetAddress candidate) {
+            long now = System.currentTimeMillis();
+            CachedResolution cached = cache.get();
+            if (cached == null || now - cached.resolvedAtMs > DNS_CACHE_TTL_MS) {
+                List<byte[]> resolved = new ArrayList<>();
+                try {
+                    for (InetAddress addr : InetAddress.getAllByName(hostname)) {
+                        resolved.add(addr.getAddress());
+                    }
+                } catch (UnknownHostException ignored) {
+                    // Fail-closed: unresolved hostname matches nothing
+                }
+                cached = new CachedResolution(resolved, now);
+                cache.set(cached);
+            }
+            byte[] candBytes = candidate.getAddress();
+            for (byte[] allowed : cached.addresses) {
+                if (Arrays.equals(allowed, candBytes)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private record CachedResolution(List<byte[]> addresses, long resolvedAtMs) {
+        }
+    }
+
+    private record CidrRule(byte[] networkBytes, int prefixLength) implements ProxyMatcher {
 
         static CidrRule parse(String cidr) {
             try {
@@ -95,7 +146,8 @@ public class ClientIpResolver {
             }
         }
 
-        boolean matches(InetAddress candidate) {
+        @Override
+        public boolean matches(InetAddress candidate) {
             byte[] candBytes = candidate.getAddress();
             if (candBytes.length != networkBytes.length) {
                 return false;

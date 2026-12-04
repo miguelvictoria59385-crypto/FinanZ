@@ -13,10 +13,10 @@
 
 ---
 
-## 2. Fase 06-C — Autorización, PostgreSQL e Integridad Financiera (**Completada — pendiente transición autorizada en volumen existente**)
+## 2. Fase 06-C — Autorización, PostgreSQL e Integridad Financiera (**Cerrada en 06-C.1**)
 
-1. **Estado:** Implementada y validada en `feature/phase-06-c-data-security` (`FIN-06-001` resuelto, `INF-06-003` resuelto, `INF-06-002` validado en PostgreSQL 16 aislado Escenario A y B con transición pendiente de aprobación del propietario sobre el volumen existente).
-2. **Documentación:** `ADR-007_POSTGRESQL_LEAST_PRIVILEGE.md`, `ADR-008_FINANCIAL_CONCURRENCY.md`, `POSTGRESQL_ROLE_MATRIX.md`, `POSTGRESQL_MIGRATION_RUNBOOK.md`, `AUTHORIZATION_MATRIX.md`, `FINANCIAL_CONCURRENCY_TESTS.md`, `NETWORK_SECURITY_POLICY.md`, `DATA_SECURITY_TEST_MATRIX.md`, `docs/phases/PHASE_06_C_REPORT.md`.
+1. **Estado:** Implementada, transicionada en `finanz-db` con autorización del propietario y validada en `feature/phase-06-c-data-security` (`INF-06-002`, `FIN-06-001`, `INF-06-003`, `SEC-06-004` resueltos).
+2. **Documentación:** `ADR-007_POSTGRESQL_LEAST_PRIVILEGE.md`, `ADR-008_FINANCIAL_CONCURRENCY.md`, `POSTGRESQL_ROLE_MATRIX.md`, `POSTGRESQL_MIGRATION_RUNBOOK.md`, `AUTHORIZATION_MATRIX.md`, `FINANCIAL_CONCURRENCY_TESTS.md`, `NETWORK_SECURITY_POLICY.md`, `DATA_SECURITY_TEST_MATRIX.md`, `docs/phases/PHASE_06_C_REPORT.md`, `docs/phases/PHASE_06_C1_REPORT.md`.
 
 ---
 

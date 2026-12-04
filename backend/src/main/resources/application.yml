@@ -33,6 +33,7 @@ app:
     password: ${ADMIN_PASSWORD}
     name: ${ADMIN_NAME:Administrador FinanZ}
   security:
+    trusted-proxies: ${TRUSTED_PROXIES:127.0.0.1/32,::1/128,frontend}
     revocation-cleanup-ms: ${REVOCATION_CLEANUP_MS:900000}
     rate-limit:
       enabled: ${AUTH_RATE_LIMIT_ENABLED:true}

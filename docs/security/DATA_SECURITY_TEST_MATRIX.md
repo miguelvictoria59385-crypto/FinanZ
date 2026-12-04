@@ -7,7 +7,7 @@
 
 | ID | Escenario | Archivo / Evidencia | Entorno | Resultado |
 | :--- | :--- | :--- | :--- | :--- |
-| `DB-PERM-001` | Runtime inicia con rol no administrativo (`finanz_app`) | `PostgresLeastPrivilegeIntegrationTest.java` | PostgreSQL 16 aislado | **PASS** |
+| `DB-PERM-001`..`020` | Validados tanto en instancia aislada como en `finanz-db` post-transición bajo `finanz_app` | `PostgresLeastPrivilegeIntegrationTest.java` | PostgreSQL 16 real (`finanz_app`) | **PASS** |
 | `DB-PERM-002`..`006` | `rolsuper`, `rolcreaterole`, `rolcreatedb`, `rolreplication`, `rolbypassrls` todos `false` | `PostgresLeastPrivilegeIntegrationTest.java` | PostgreSQL 16 aislado | **PASS** |
 | `DB-PERM-007` | Sin membresías privilegiadas en `pg_auth_members` | `PostgresLeastPrivilegeIntegrationTest.java` | PostgreSQL 16 aislado | **PASS** |
 | `DB-PERM-008` | Operaciones CRUD autorizadas funcionan bajo `finanz_app` | `PostgresLeastPrivilegeIntegrationTest.java` | PostgreSQL 16 aislado | **PASS** |

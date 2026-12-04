@@ -219,13 +219,20 @@ class JwtServiceAndSecurityValidationTest {
     }
 
     @Test
-    void clientIpResolverShouldTrustProxyOnlyWhenRemoteAddrIsInternal() {
-        ClientIpResolver resolver = new ClientIpResolver();
+    void clientIpResolverShouldTrustOnlyExplicitProxiesAndRejectBroadDockerSubnets() {
+        ClientIpResolver resolver = new ClientIpResolver("127.0.0.1/32,::1/128,localhost");
 
-        MockHttpServletRequest fromNginx = new MockHttpServletRequest();
-        fromNginx.setRemoteAddr("172.18.0.5");
-        fromNginx.addHeader("X-Real-IP", "203.0.113.10");
-        assertThat(resolver.resolveClientIp(fromNginx)).isEqualTo("203.0.113.10");
+        MockHttpServletRequest fromLocalhost = new MockHttpServletRequest();
+        fromLocalhost.setRemoteAddr("127.0.0.1");
+        fromLocalhost.addHeader("X-Real-IP", "203.0.113.10");
+        assertThat(resolver.resolveClientIp(fromLocalhost)).isEqualTo("203.0.113.10");
+
+        // Another Docker container in 172.16.0.0/12 is NOT trusted by default
+        MockHttpServletRequest rogueContainer = new MockHttpServletRequest();
+        rogueContainer.setRemoteAddr("172.18.0.5");
+        rogueContainer.addHeader("X-Real-IP", "203.0.113.10");
+        rogueContainer.addHeader("X-Forwarded-For", "203.0.113.10");
+        assertThat(resolver.resolveClientIp(rogueContainer)).isEqualTo("172.18.0.5");
 
         MockHttpServletRequest spoofedExternal = new MockHttpServletRequest();
         spoofedExternal.setRemoteAddr("198.51.100.25");
@@ -233,7 +240,7 @@ class JwtServiceAndSecurityValidationTest {
         spoofedExternal.addHeader("X-Forwarded-For", "10.0.0.1");
         assertThat(resolver.resolveClientIp(spoofedExternal)).isEqualTo("198.51.100.25");
 
-        // Untrusted private network outside 172.16.0.0/12 must not spoof origin
+        // Untrusted private network must not spoof origin
         MockHttpServletRequest untrustedPrivate = new MockHttpServletRequest();
         untrustedPrivate.setRemoteAddr("192.168.1.50");
         untrustedPrivate.addHeader("X-Real-IP", "8.8.8.8");

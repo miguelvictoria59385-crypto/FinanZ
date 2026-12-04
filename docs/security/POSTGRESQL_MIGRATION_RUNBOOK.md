@@ -40,5 +40,9 @@
    ```sql
    REASSIGN OWNED BY finanz_migration TO <POSTGRES_USER>;
    ```
-   y en caso extremo restaurar `backup_pre_06c.dump` con `pg_restore`.
+## 4. Registro de Ejecución Autorizada (Fase 06-C.1)
+
+- **Respaldo previo:** `C:\Users\Miguel\.finanz-backups\finanz_db_pre_06c1_20261203_221301.dump` (`32.751` bytes, SHA-256 `87027F0AB6588767C97FF6D67511B32579C5915A9BE935DC4CD2C78B9363D612`, `89` líneas TOC) + roles en `finanz_roles_pre_06c1_20261203_221301.sql`.
+- **Restauración aislada:** verificada en contenedor temporal (`RESTORE_EXIT=0`, 8/8 tablas y conteos exactos).
+- **Transición en `finanz-db`:** ejecutada tras autorización expresa del propietario con rotación CSPRNG silenciosa de credenciales y verificación post-transición (`finanz_app` en `pg_stat_activity`, `0` pérdida de datos).
 

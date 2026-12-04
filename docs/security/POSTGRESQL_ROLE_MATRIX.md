@@ -24,6 +24,8 @@
 | `saving_goals` | `OWNER` (`ALL`) | `SELECT, INSERT, UPDATE, DELETE` |
 | `goal_contributions` | `OWNER` (`ALL`) | `SELECT, INSERT, UPDATE, DELETE` |
 | `revoked_tokens` | `OWNER` (`ALL`) | `SELECT, INSERT, UPDATE, DELETE` |
-| `flyway_schema_history` | `OWNER` (`ALL`) | **Sin acceso** (en `prod` con job separado) |
-| Secuencias `*_id_seq` (7) | `OWNER` (`ALL`) | `USAGE, SELECT` |
+## 3. Función Residual de `finanz_user` Post-Transición (Fase 06-C.1)
+
+- `finanz_user` se conserva exclusivamente como rol administrativo equivalente a `finanz_dba` para respaldos (`pg_dump`), restauración y administración excepcional vía `docker exec`.
+- No es utilizado por `finanz-backend` ni por el flujo de migraciones (`finanz_migration`). Su contraseña deberá rotarse periódicamente según política operativa antes de producción.
 
