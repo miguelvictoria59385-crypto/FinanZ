@@ -27,4 +27,4 @@
 
 ## 4. Conclusiones
 
-El baseline `5389f6d` es funcional y mantiene aislamiento básico por `userId`, pero requiere endurecimiento en revocación JWT, mínimos privilegios de BD, cabeceras HTTP en Nginx, eliminación de fallbacks de secretos y control de concurrencia antes de producción.
+El baseline `5389f6d` fue endurecido en Fase 06-B (`feature/phase-06-b-auth-security`) con revocación persistente de JWT Fail-Closed (`V4__create_revoked_tokens.sql`), rate limiting en memoria, eliminación de fallbacks de secretos, bitácora estructurada SLF4J y cabeceras HTTP en Nginx. Permanecen para Fase 06-C/06-D los controles de mínimos privilegios en PostgreSQL (`INF-06-002`), concurrencia en metas (`FIN-06-001`) y métricas de cobertura (`QA-06-001`).

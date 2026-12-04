@@ -14,8 +14,8 @@ spring:
 
 app:
   jwt:
-    secret: test-secret-key-for-finanz-postgres-regression-minimum-32-bytes
-    expiration-ms: 3600000
+    secret: test-secret-key-for-finanz-postgres-regression-minimum-64-bytes-long
+    expiration-ms: 1800000
   cors:
     allowed-origins: http://localhost:5173
   admin:

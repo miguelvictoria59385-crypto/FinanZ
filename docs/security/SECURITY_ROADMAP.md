@@ -6,18 +6,10 @@
 
 ---
 
-## 1. Fase 06-B — Autenticación, Sesiones y Endurecimiento Perimetral
+## 1. Fase 06-B — Autenticación, Sesiones y Endurecimiento Perimetral (**Completada**)
 
-1. **Objetivo:** Resolver `SEC-06-001`, `SEC-06-003`, `SEC-06-004`, `SEC-06-006` e `INF-06-001`.
-2. **Alcance:** JWT corto con `jti` + tabla de revocación en PostgreSQL, rate limiting en `/api/auth/**`, eliminación de fallbacks de secretos en perfil `prod`, logging de seguridad y cabeceras HTTP en `nginx.conf`.
-3. **Dependencias:** Aprobación de Alternativa A en `AUTH_SESSION_OPTIONS.md`.
-4. **Archivos afectados:** `JwtService.java`, `JwtAuthenticationFilter.java`, `AuthController.java`, `AuthService.java`, `SecurityConfig.java`, `application.yml`, `application-prod.yml`, `V4__token_revocation.sql`, `frontend/nginx.conf`.
-5. **Riesgos:** Expiración anticipada si el cliente no maneja re-login tras 401 (mitigado por interceptor `apiClient.ts`).
-6. **Orden:** (1) Migración `V4` y `RevokedToken`; (2) `jti` y revocación en logout; (3) Rate limiting y audit logs; (4) `application-prod.yml` sin fallbacks; (5) Cabeceras Nginx.
-7. **Pruebas:** Reutilización de JWT post-logout devuelve `401`; rate limit devuelve `429`; headers verificados en `/` y `/api`.
-8. **Criterios de aceptación:** Token revocado rechazado inmediatamente; cero secretos por defecto en `prod`.
-9. **Rollback:** Revertir migración/filtro manteniendo JWT stateless temporal si falla en staging.
-10. **Finalización:** Todas las pruebas de seguridad y regresión aprobadas.
+1. **Estado:** Implementada y validada en `feature/phase-06-b-auth-security` (`SEC-06-001`, `SEC-06-002`, `SEC-06-003`, `SEC-06-004`, `SEC-06-006`, `INF-06-001`).
+2. **Documentación:** `ADR-006_JWT_SESSION_REVOCATION.md`, `AUTH_HARDENING_REPORT.md`, `RATE_LIMITING_POLICY.md`, `SECURITY_LOGGING_SPEC.md`, `NGINX_SECURITY_HEADERS.md`, `SECRETS_MANAGEMENT.md`, `docs/phases/PHASE_06_B_REPORT.md`.
 
 ---
 

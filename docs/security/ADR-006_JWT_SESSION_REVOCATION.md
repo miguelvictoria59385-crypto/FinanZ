@@ -33,3 +33,4 @@ Se adopta la **Alternativa A: JWT de corta duración + identificador único (`jt
 
 - **XSS en navegador:** `sessionStorage` sigue siendo accesible desde JavaScript en caso de XSS; se mitiga mediante CSP estricta y cabeceras de seguridad en `frontend/nginx.conf` (`INF-06-001`).
 - **Expiración sin renovación silenciosa:** Al vencer los 30 minutos el usuario debe iniciar sesión nuevamente; el frontend maneja `401` limpiando el estado local sin bucles de reintento.
+

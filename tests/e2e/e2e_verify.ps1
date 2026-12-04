@@ -68,19 +68,25 @@ Assert-Equal $profCop.Status 200 "Profile update COP"
 Assert-Equal $profUsd.Status 400 "Reject Profile update USD"
 Assert-Equal $profEur.Status 400 "Reject Profile update EUR"
 
-Write-Output "=== PF-002: AUTENTICACION ==="
+Write-Output "=== PF-002: AUTENTICACION Y REVOCACION JWT (SEC-06-001) ==="
 $badLogin = Invoke-Api -Method "POST" -Path "/auth/login" -Body @{ email = $emailA; password = "WrongPassword1!" }
 $goodLogin = Invoke-Api -Method "POST" -Path "/auth/login" -Body @{ email = $emailA; password = $pass }
+$tokenA2 = $goodLogin.Data.token
 $meRes = Invoke-Api -Method "GET" -Path "/auth/me" -Token $tokenA
 $unauthRes = Invoke-Api -Method "GET" -Path "/transactions"
 $badJwtRes = Invoke-Api -Method "GET" -Path "/transactions" -Token "invalid.jwt.token"
 $logoutRes = Invoke-Api -Method "POST" -Path "/auth/logout" -Token $tokenA
+$revokedMeRes = Invoke-Api -Method "GET" -Path "/auth/me" -Token $tokenA
+$otherSessionMeRes = Invoke-Api -Method "GET" -Path "/auth/me" -Token $tokenA2
 Assert-Equal $badLogin.Status 401 "Bad login rejected"
 Assert-Equal $goodLogin.Status 200 "Valid login"
 Assert-Equal $meRes.Status 200 "/auth/me"
 Assert-Equal $unauthRes.Status 401 "Unauthenticated /transactions"
 Assert-Equal $badJwtRes.Status 401 "Invalid JWT /transactions"
 Assert-Equal $logoutRes.Status 200 "Logout"
+Assert-Equal $revokedMeRes.Status 401 "Revoked JWT rejected after logout"
+Assert-Equal $otherSessionMeRes.Status 200 "Independent session remains active"
+$tokenA = $tokenA2
 
 Write-Output "=== PF-003: CATEGORIAS ==="
 $cats = Invoke-Api -Method "GET" -Path "/categories" -Token $tokenA
@@ -188,6 +194,26 @@ $negTx = Invoke-Api -Method "POST" -Path "/transactions" -Token $tokenA -Body @{
 $zeroTx = Invoke-Api -Method "POST" -Path "/transactions" -Token $tokenA -Body @{ categoryId = $foodCat.id; type = "EXPENSE"; amount = 0; description = "Zero"; transactionDate = $today }
 Assert-Equal $negTx.Status 400 "Negative amount rejected"
 Assert-Equal $zeroTx.Status 400 "Zero amount rejected"
+
+Write-Output "=== FASE 06-B: RATE LIMITING Y CABECERAS NGINX ==="
+$rateEmail = "rate_limit_$suffix@finanz.app"
+for ($i = 1; $i -le 5; $i++) {
+    $attempt = Invoke-Api -Method "POST" -Path "/auth/login" -Body @{ email = $rateEmail; password = "WrongPassword1!" }
+    Assert-Equal $attempt.Status 401 "Login failure $i/5 returns 401"
+}
+$blockedAttempt = Invoke-Api -Method "POST" -Path "/auth/login" -Body @{ email = $rateEmail; password = "WrongPassword1!" }
+Assert-Equal $blockedAttempt.Status 429 "6th failed login returns 429"
+
+$rootUri = $BaseUrl -replace "/api$", "/"
+$frontResp = Invoke-WebRequest -Method GET -Uri $rootUri -UseBasicParsing
+Assert-Equal $frontResp.Headers["X-Content-Type-Options"] "nosniff" "Nginx X-Content-Type-Options"
+Assert-Equal $frontResp.Headers["X-Frame-Options"] "DENY" "Nginx X-Frame-Options"
+if (-not $frontResp.Headers["Content-Security-Policy"]) { throw "Missing Content-Security-Policy header" }
+if (-not $frontResp.Headers["Referrer-Policy"]) { throw "Missing Referrer-Policy header" }
+if (-not $frontResp.Headers["Permissions-Policy"]) { throw "Missing Permissions-Policy header" }
+
+$apiResp = Invoke-WebRequest -Method GET -Uri "$BaseUrl/auth/me" -Headers @{ "Authorization" = "Bearer $tokenA" } -UseBasicParsing
+if ($apiResp.Headers["Cache-Control"] -notlike "*no-store*") { throw "Missing no-store Cache-Control on /api/" }
 
 Write-Output "ALL E2E ASSERTIONS PASSED (User A: $emailA)"
 
