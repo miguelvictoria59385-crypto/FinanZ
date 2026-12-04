@@ -22,8 +22,8 @@ export function MainLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <Header onOpenMobileMenu={() => setMobileOpen(true)} />
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:pb-8">
-          <div className="animate-fade-in">
+        <main className="mx-auto w-full min-w-0 max-w-7xl flex-1 px-4 py-6 pb-24 sm:px-6 lg:pb-8">
+          <div className="min-w-0 animate-fade-in">
             <Outlet />
           </div>
         </main>

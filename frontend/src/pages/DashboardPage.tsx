@@ -183,8 +183,8 @@ export function DashboardPage() {
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <div className="mb-4 flex items-center justify-between">
+        <Card className="min-w-0 lg:col-span-2">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-finanz-text">Evolución de ingresos y gastos</h3>
               <p className="text-xs text-finanz-muted">Calculado dinámicamente para {periodLabel.toLowerCase()}</p>
@@ -199,7 +199,7 @@ export function DashboardPage() {
               description="Registra ingresos o gastos para visualizar tu evolución mensual."
             />
           ) : (
-            <div className="h-64 w-full">
+            <div className="h-64 w-full min-w-0 overflow-x-auto">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlyEvolution} barGap={6}>
                   <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.12)" vertical={false} />
@@ -230,7 +230,7 @@ export function DashboardPage() {
           )}
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <div className="mb-4">
             <h3 className="text-sm font-semibold text-finanz-text">Gastos por categoría</h3>
             <p className="text-xs text-finanz-muted">Distribución del periodo</p>
@@ -243,7 +243,7 @@ export function DashboardPage() {
             />
           ) : (
             <>
-              <div className="h-44 w-full">
+              <div className="h-44 w-full min-w-0 overflow-x-auto">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
@@ -290,7 +290,7 @@ export function DashboardPage() {
 
       {/* Bottom Grid: Recent Transactions, Budgets Summary, Saving Goals */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
+        <Card className="min-w-0 lg:col-span-2">
           <div className="mb-4 flex items-center justify-between">
             <h3 className="text-sm font-semibold text-finanz-text">Últimos movimientos</h3>
             <Link to="/transactions" className="text-xs font-medium text-finanz-primary hover:text-finanz-secondary">
@@ -335,8 +335,8 @@ export function DashboardPage() {
           )}
         </Card>
 
-        <div className="space-y-6">
-          <Card>
+        <div className="min-w-0 space-y-6">
+          <Card className="min-w-0">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-semibold text-finanz-text">Presupuestos próximos a agotarse</h3>
               <Link to="/budgets" className="text-xs font-medium text-finanz-primary hover:text-finanz-secondary">
