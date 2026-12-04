@@ -11,6 +11,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Date;
 import java.util.UUID;
 
@@ -20,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class JwtServiceAndSecurityValidationTest {
 
     private static final String VALID_SECRET = "FinanZ-Phase06B-Strong-Test-Secret-Key-At-Least-64-Bytes-Long-12345";
+    private static final String OTHER_SECRET = "Other-Phase06B-Different-Secret-Key-At-Least-64-Bytes-Long-987654";
 
     private CustomUserDetails sampleUser() {
         User user = new User();
@@ -34,7 +36,7 @@ class JwtServiceAndSecurityValidationTest {
     }
 
     @Test
-    void shouldEmitHardenedClaimsAndRejectTamperedOrWrongAlgTokens() {
+    void shouldEmitHardenedClaimsWith1800sTtlAndUniqueJtiPerSession() {
         JwtService jwtService = new JwtService(VALID_SECRET, 1_800_000L);
         CustomUserDetails user = sampleUser();
 
@@ -45,6 +47,7 @@ class JwtServiceAndSecurityValidationTest {
         Claims claims2 = jwtService.parseAndValidateClaims(token2);
 
         assertThat(claims1.getId()).isNotBlank();
+        assertThat(claims2.getId()).isNotBlank();
         assertThat(claims1.getId()).isNotEqualTo(claims2.getId());
         assertThat(claims1.getIssuer()).isEqualTo(JwtService.EXPECTED_ISSUER);
         assertThat(claims1.getAudience()).contains(JwtService.EXPECTED_AUDIENCE);
@@ -52,13 +55,127 @@ class JwtServiceAndSecurityValidationTest {
         assertThat(((Number) claims1.get("userId")).longValue()).isEqualTo(42L);
         assertThat(claims1.get("role")).isEqualTo("USER");
 
-        // Tampered token rejected
-        String tampered = token1.substring(0, token1.length() - 4) + "AAAA";
+        long ttlMs = claims1.getExpiration().getTime() - claims1.getIssuedAt().getTime();
+        assertThat(ttlMs).isEqualTo(1_800_000L);
+    }
+
+    @Test
+    void shouldRejectInvalidSignatureTamperedExpiredLegacyAndWrongAlgTokens() {
+        JwtService jwtService = new JwtService(VALID_SECRET, 1_800_000L);
+        CustomUserDetails user = sampleUser();
+        SecretKey key = Keys.hmacShaKeyFor(VALID_SECRET.getBytes(StandardCharsets.UTF_8));
+        SecretKey otherKey = Keys.hmacShaKeyFor(OTHER_SECRET.getBytes(StandardCharsets.UTF_8));
+
+        String validToken = jwtService.generateToken(user);
+
+        // 1. Tampered signature/payload
+        String tampered = validToken.substring(0, validToken.length() - 4) + "AAAA";
         assertThatThrownBy(() -> jwtService.parseAndValidateClaims(tampered))
                 .isInstanceOf(JwtException.class);
 
-        // HS256 token signed with same key rejected (must be HS512)
-        SecretKey key = Keys.hmacShaKeyFor(VALID_SECRET.getBytes(StandardCharsets.UTF_8));
+        // 2. Signed with different key
+        String wrongSigToken = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(JwtService.EXPECTED_ISSUER)
+                .audience().add(JwtService.EXPECTED_AUDIENCE).and()
+                .subject("seguro@finanz.app")
+                .claim("userId", 42L)
+                .claim("role", "USER")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(otherKey, Jwts.SIG.HS512)
+                .compact();
+        assertThatThrownBy(() -> jwtService.parseAndValidateClaims(wrongSigToken))
+                .isInstanceOf(JwtException.class);
+
+        // 3. Expired token
+        String expiredToken = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(JwtService.EXPECTED_ISSUER)
+                .audience().add(JwtService.EXPECTED_AUDIENCE).and()
+                .subject("seguro@finanz.app")
+                .claim("userId", 42L)
+                .claim("role", "USER")
+                .issuedAt(new Date(System.currentTimeMillis() - 120_000))
+                .expiration(new Date(System.currentTimeMillis() - 60_000))
+                .signWith(key, Jwts.SIG.HS512)
+                .compact();
+        assertThatThrownBy(() -> jwtService.parseAndValidateClaims(expiredToken))
+                .isInstanceOf(JwtException.class);
+
+        // 4. Legacy pre-ADR-006 missing jti
+        String missingJti = Jwts.builder()
+                .issuer(JwtService.EXPECTED_ISSUER)
+                .audience().add(JwtService.EXPECTED_AUDIENCE).and()
+                .subject("seguro@finanz.app")
+                .claim("userId", 42L)
+                .claim("role", "USER")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(key, Jwts.SIG.HS512)
+                .compact();
+        assertThatThrownBy(() -> jwtService.parseAndValidateClaims(missingJti))
+                .isInstanceOf(JwtException.class);
+
+        // 5. Missing issuer
+        String missingIssuer = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .audience().add(JwtService.EXPECTED_AUDIENCE).and()
+                .subject("seguro@finanz.app")
+                .claim("userId", 42L)
+                .claim("role", "USER")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(key, Jwts.SIG.HS512)
+                .compact();
+        assertThatThrownBy(() -> jwtService.parseAndValidateClaims(missingIssuer))
+                .isInstanceOf(JwtException.class);
+
+        // 6. Missing audience
+        String missingAudience = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(JwtService.EXPECTED_ISSUER)
+                .subject("seguro@finanz.app")
+                .claim("userId", 42L)
+                .claim("role", "USER")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(key, Jwts.SIG.HS512)
+                .compact();
+        assertThatThrownBy(() -> jwtService.parseAndValidateClaims(missingAudience))
+                .isInstanceOf(JwtException.class);
+
+        // 7. Wrong issuer
+        String wrongIssuer = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer("other-issuer")
+                .audience().add(JwtService.EXPECTED_AUDIENCE).and()
+                .subject("seguro@finanz.app")
+                .claim("userId", 42L)
+                .claim("role", "USER")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(key, Jwts.SIG.HS512)
+                .compact();
+        assertThatThrownBy(() -> jwtService.parseAndValidateClaims(wrongIssuer))
+                .isInstanceOf(JwtException.class);
+
+        // 8. Wrong audience
+        String wrongAudience = Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .issuer(JwtService.EXPECTED_ISSUER)
+                .audience().add("other-web").and()
+                .subject("seguro@finanz.app")
+                .claim("userId", 42L)
+                .claim("role", "USER")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(key, Jwts.SIG.HS512)
+                .compact();
+        assertThatThrownBy(() -> jwtService.parseAndValidateClaims(wrongAudience))
+                .isInstanceOf(JwtException.class);
+
+        // 9. Unexpected algorithm HS256
         String hs256Token = Jwts.builder()
                 .id(UUID.randomUUID().toString())
                 .issuer(JwtService.EXPECTED_ISSUER)
@@ -70,29 +187,21 @@ class JwtServiceAndSecurityValidationTest {
                 .expiration(new Date(System.currentTimeMillis() + 60_000))
                 .signWith(key, Jwts.SIG.HS256)
                 .compact();
-
         assertThatThrownBy(() -> jwtService.parseAndValidateClaims(hs256Token))
                 .isInstanceOf(JwtException.class);
 
-        // Wrong issuer rejected
-        String wrongIssuerToken = Jwts.builder()
-                .id(UUID.randomUUID().toString())
-                .issuer("other-issuer")
-                .audience().add(JwtService.EXPECTED_AUDIENCE).and()
-                .subject("seguro@finanz.app")
-                .claim("userId", 42L)
-                .claim("role", "USER")
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + 60_000))
-                .signWith(key, Jwts.SIG.HS512)
-                .compact();
-
-        assertThatThrownBy(() -> jwtService.parseAndValidateClaims(wrongIssuerToken))
+        // 10. Unsigned alg=none token
+        String headerNone = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"alg\":\"none\",\"typ\":\"JWT\"}".getBytes(StandardCharsets.UTF_8));
+        String payloadNone = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"sub\":\"seguro@finanz.app\",\"iss\":\"finanz-api\",\"aud\":\"finanz-web\"}".getBytes(StandardCharsets.UTF_8));
+        String algNoneToken = headerNone + "." + payloadNone + ".";
+        assertThatThrownBy(() -> jwtService.parseAndValidateClaims(algNoneToken))
                 .isInstanceOf(JwtException.class);
     }
 
     @Test
-    void shouldRejectWeakOrShortJwtSecretsAtStartup() {
+    void shouldRejectWeakSecretsAndInvalidExpirationAtStartup() {
         assertThatThrownBy(() -> new JwtService("short-secret", 1_800_000L))
                 .isInstanceOf(IllegalStateException.class);
 
@@ -100,6 +209,12 @@ class JwtServiceAndSecurityValidationTest {
                 .isInstanceOf(IllegalStateException.class);
 
         assertThatThrownBy(() -> new JwtService("changeme-finanz-placeholder-secret-key-with-64-bytes-minimum-12345", 1_800_000L))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThatThrownBy(() -> new JwtService(VALID_SECRET, 0L))
+                .isInstanceOf(IllegalStateException.class);
+
+        assertThatThrownBy(() -> new JwtService(VALID_SECRET, 86_400_001L))
                 .isInstanceOf(IllegalStateException.class);
     }
 
@@ -119,4 +234,3 @@ class JwtServiceAndSecurityValidationTest {
         assertThat(resolver.resolveClientIp(spoofedExternal)).isEqualTo("198.51.100.25");
     }
 }
-

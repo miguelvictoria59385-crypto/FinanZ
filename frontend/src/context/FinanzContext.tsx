@@ -276,6 +276,8 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
   const userRef = useRef<UserProfile>(user);
   userRef.current = user;
 
+  const sessionEpochRef = useRef<number>(0);
+
   // Demo mode persistence only
   useEffect(() => {
     if (!IS_DEMO_MODE) return;
@@ -304,6 +306,7 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
   ]);
 
   const resetAllPrivateState = useCallback(() => {
+    sessionEpochRef.current += 1;
     setIsAuthenticated(false);
     setUser(EMPTY_USER);
     setPreferences({ ...DEFAULT_USER_PREFERENCES });
@@ -343,20 +346,26 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
   // --- API Loaders ---
   const refreshCategories = useCallback(async () => {
     if (IS_DEMO_MODE) return;
+    const epoch = sessionEpochRef.current;
     setCategoriesLoading(true);
     setCategoriesError(null);
     try {
       const list = await categoryApi.list();
+      if (sessionEpochRef.current !== epoch) return;
       setCategories(list);
     } catch (err) {
+      if (sessionEpochRef.current !== epoch) return;
       setCategoriesError(getApiErrorMessage(err, 'No se pudieron cargar las categorías.'));
     } finally {
-      setCategoriesLoading(false);
+      if (sessionEpochRef.current === epoch) {
+        setCategoriesLoading(false);
+      }
     }
   }, []);
 
   const fetchTransactions = useCallback(async (nextFilters?: TransactionFilters) => {
     if (IS_DEMO_MODE) return;
+    const epoch = sessionEpochRef.current;
     const effective = nextFilters ?? filtersRef.current;
     setTransactionsFilters(effective);
     filtersRef.current = effective;
@@ -364,16 +373,21 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
     setTransactionsError(null);
     try {
       const result = await transactionApi.list(effective, userRef.current.id || undefined);
+      if (sessionEpochRef.current !== epoch) return;
       setTransactionsPage(result);
     } catch (err) {
+      if (sessionEpochRef.current !== epoch) return;
       setTransactionsError(getApiErrorMessage(err, 'No se pudieron cargar los movimientos.'));
     } finally {
-      setTransactionsLoading(false);
+      if (sessionEpochRef.current === epoch) {
+        setTransactionsLoading(false);
+      }
     }
   }, []);
 
   const refreshBudgets = useCallback(async (month?: number, year?: number) => {
     if (IS_DEMO_MODE) return;
+    const epoch = sessionEpochRef.current;
     setBudgetsLoading(true);
     setBudgetsError(null);
     try {
@@ -382,22 +396,28 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
         budgetApi.list(month, year, uid),
         budgetApi.getAlerts(month, year),
       ]);
+      if (sessionEpochRef.current !== epoch) return;
       setApiBudgets(budgetList);
       setBudgetAlerts(alertList);
     } catch (err) {
+      if (sessionEpochRef.current !== epoch) return;
       setBudgetsError(getApiErrorMessage(err, 'No se pudieron cargar los presupuestos.'));
     } finally {
-      setBudgetsLoading(false);
+      if (sessionEpochRef.current === epoch) {
+        setBudgetsLoading(false);
+      }
     }
   }, []);
 
   const refreshGoals = useCallback(async () => {
     if (IS_DEMO_MODE) return;
+    const epoch = sessionEpochRef.current;
     setGoalsLoading(true);
     setGoalsError(null);
     try {
       const uid = userRef.current.id || undefined;
       const list = await goalApi.list(uid);
+      if (sessionEpochRef.current !== epoch) return;
       setSavingGoals((prev) => {
         const contribById = new Map(prev.map((g) => [g.id, g.contributions]));
         return list.map((g) => ({
@@ -406,9 +426,12 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
         }));
       });
     } catch (err) {
+      if (sessionEpochRef.current !== epoch) return;
       setGoalsError(getApiErrorMessage(err, 'No se pudieron cargar las metas de ahorro.'));
     } finally {
-      setGoalsLoading(false);
+      if (sessionEpochRef.current === epoch) {
+        setGoalsLoading(false);
+      }
     }
   }, []);
 
@@ -416,8 +439,10 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
     if (IS_DEMO_MODE) {
       return savingGoals.find((g) => g.id === goalId)?.contributions ?? [];
     }
+    const epoch = sessionEpochRef.current;
     const uid = userRef.current.id || undefined;
     const list = await goalApi.listContributions(goalId, uid);
+    if (sessionEpochRef.current !== epoch) return [];
     setSavingGoals((prev) =>
       prev.map((g) => (g.id === goalId ? { ...g, contributions: list } : g))
     );
@@ -426,6 +451,7 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
 
   const refreshDashboard = useCallback(async (periodOverride?: PeriodFilterKey) => {
     if (IS_DEMO_MODE) return;
+    const epoch = sessionEpochRef.current;
     const targetPeriod = periodOverride ?? periodRef.current;
     const { month, year, months } = mapPeriodToApiParams(targetPeriod);
     const uid = userRef.current.id || undefined;
@@ -438,18 +464,23 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
         dashboardApi.getEvolution(month, year, months),
         dashboardApi.getExpensesByCategory(month, year),
       ]);
+      if (sessionEpochRef.current !== epoch) return;
       setDashboardSummary(summary);
       setDashboardEvolution(evolution);
       setDashboardExpensesByCategory(expensesByCat);
     } catch (err) {
+      if (sessionEpochRef.current !== epoch) return;
       setDashboardError(getApiErrorMessage(err, 'No se pudo cargar el resumen del dashboard.'));
     } finally {
-      setDashboardLoading(false);
+      if (sessionEpochRef.current === epoch) {
+        setDashboardLoading(false);
+      }
     }
   }, []);
 
   const refreshStatistics = useCallback(async (periodOverride?: PeriodFilterKey) => {
     if (IS_DEMO_MODE) return;
+    const epoch = sessionEpochRef.current;
     const targetPeriod = periodOverride ?? periodRef.current;
     const { month, year, months } = mapPeriodToApiParams(targetPeriod);
     const uid = userRef.current.id || undefined;
@@ -462,14 +493,18 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
         statisticsApi.getCategories(month, year, months),
         statisticsApi.getEvolution(month, year, Math.max(months, 2)),
       ]);
+      if (sessionEpochRef.current !== epoch) return;
       setStatisticsSummary(summary);
       setStatisticsExpensesByCategory(categoriesData.expensesByCategory);
       setStatisticsIncomesByCategory(categoriesData.incomesByCategory);
       setStatisticsEvolution(evolution);
     } catch (err) {
+      if (sessionEpochRef.current !== epoch) return;
       setStatisticsError(getApiErrorMessage(err, 'No se pudieron cargar las estadísticas.'));
     } finally {
-      setStatisticsLoading(false);
+      if (sessionEpochRef.current === epoch) {
+        setStatisticsLoading(false);
+      }
     }
   }, []);
 
@@ -573,6 +608,7 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
           email: email.trim().toLowerCase(),
           password,
         });
+        sessionEpochRef.current += 1;
         authTokenStore.setToken(session.token);
         await hydrateAuthenticatedSession(session.user);
         return { ok: true };
@@ -606,6 +642,7 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
           email: email.trim().toLowerCase(),
           password,
         });
+        sessionEpochRef.current += 1;
         authTokenStore.setToken(session.token);
         await hydrateAuthenticatedSession(session.user);
         return { ok: true };

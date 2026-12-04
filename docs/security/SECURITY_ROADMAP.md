@@ -6,10 +6,10 @@
 
 ---
 
-## 1. Fase 06-B — Autenticación, Sesiones y Endurecimiento Perimetral (**Completada**)
+## 1. Fase 06-B — Autenticación, Sesiones y Endurecimiento Perimetral (**Completada y Validada en 06-B.1**)
 
 1. **Estado:** Implementada y validada en `feature/phase-06-b-auth-security` (`SEC-06-001`, `SEC-06-002`, `SEC-06-003`, `SEC-06-004`, `SEC-06-006`, `INF-06-001`).
-2. **Documentación:** `ADR-006_JWT_SESSION_REVOCATION.md`, `AUTH_HARDENING_REPORT.md`, `RATE_LIMITING_POLICY.md`, `SECURITY_LOGGING_SPEC.md`, `NGINX_SECURITY_HEADERS.md`, `SECRETS_MANAGEMENT.md`, `docs/phases/PHASE_06_B_REPORT.md`.
+2. **Documentación:** `ADR-006_JWT_SESSION_REVOCATION.md`, `AUTH_HARDENING_REPORT.md`, `AUTH_SECURITY_TEST_MATRIX.md`, `RATE_LIMITING_POLICY.md`, `SECURITY_LOGGING_SPEC.md`, `NGINX_SECURITY_HEADERS.md`, `SECRETS_MANAGEMENT.md`, `docs/phases/PHASE_06_B_REPORT.md`, `docs/phases/PHASE_06_B1_REPORT.md`.
 
 ---
 

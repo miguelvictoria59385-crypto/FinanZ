@@ -45,8 +45,20 @@ public class AuthRateLimiter {
         String ipKey = "login:ip:" + clientIp;
         checkAndIncrement(ipKey, maxLoginsPerIp, LOGIN_WINDOW.toMillis(), now);
 
-        String accountKey = "login:fail:" + normalizedEmail + ":" + clientIp;
-        WindowCounter failCounter = counters.get(accountKey);
+        String accountOnlyKey = "login:account:" + normalizedEmail;
+        WindowCounter accountCounter = counters.get(accountOnlyKey);
+        if (accountCounter != null) {
+            long retryAfter = accountCounter.remainingSecondsIfBlocked(maxFailedLoginsPerAccount, now);
+            if (retryAfter > 0) {
+                throw new RateLimitExceededException(
+                        "Demasiados intentos fallidos de inicio de sesión. Intenta nuevamente más tarde.",
+                        retryAfter
+                );
+            }
+        }
+
+        String accountIpKey = "login:fail:" + normalizedEmail + ":" + clientIp;
+        WindowCounter failCounter = counters.get(accountIpKey);
         if (failCounter != null) {
             long retryAfter = failCounter.remainingSecondsIfBlocked(maxFailedLoginsPerAccount, now);
             if (retryAfter > 0) {
@@ -64,8 +76,12 @@ public class AuthRateLimiter {
         }
         long now = System.currentTimeMillis();
         evictIfNeeded(now);
-        String accountKey = "login:fail:" + normalizedEmail + ":" + clientIp;
-        counters.compute(accountKey, (k, existing) -> {
+        incrementFailureCounter("login:account:" + normalizedEmail, now);
+        incrementFailureCounter("login:fail:" + normalizedEmail + ":" + clientIp, now);
+    }
+
+    private void incrementFailureCounter(String key, long now) {
+        counters.compute(key, (k, existing) -> {
             if (existing == null || existing.isExpired(now)) {
                 return new WindowCounter(1, now + LOGIN_WINDOW.toMillis());
             }
@@ -78,6 +94,7 @@ public class AuthRateLimiter {
         if (!enabled) {
             return;
         }
+        counters.remove("login:account:" + normalizedEmail);
         counters.remove("login:fail:" + normalizedEmail + ":" + clientIp);
     }
 

@@ -170,6 +170,8 @@ export const apiClient = axios.create({
   timeout: REQUEST_TIMEOUT_MS,
 });
 
+type TokenBoundRequestConfig = InternalAxiosRequestConfig & { _requestAuthToken?: string };
+
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     const token = authTokenStore.getToken();
@@ -182,6 +184,7 @@ apiClient.interceptors.request.use(
       const headers = AxiosHeaders.from(config.headers);
       headers.set('Authorization', `Bearer ${token}`);
       config.headers = headers;
+      (config as TokenBoundRequestConfig)._requestAuthToken = token;
     }
 
     return config;
@@ -201,10 +204,14 @@ apiClient.interceptors.response.use(
     const normalized = buildApiClientError(error);
     const requestUrl = error.config?.url;
 
+    const requestToken = (error.config as TokenBoundRequestConfig | undefined)?._requestAuthToken;
+    const isSameSessionToken = !requestToken || requestToken === authTokenStore.getToken();
+
     if (
       normalized.isUnauthorized &&
       !isPublicAuthEndpoint(requestUrl) &&
-      !isAuthLogoutEndpoint(requestUrl)
+      !isAuthLogoutEndpoint(requestUrl) &&
+      isSameSessionToken
     ) {
       authTokenStore.clearToken();
       if (unauthorizedHandler) {

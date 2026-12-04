@@ -136,7 +136,6 @@ public class AuthService {
         }
     }
 
-    @Transactional
     public void logout(String rawToken, String clientIp) {
         if (rawToken == null || rawToken.isBlank()) {
             throw new UnauthorizedAccessException("Token de sesión requerido para cerrar sesión.");

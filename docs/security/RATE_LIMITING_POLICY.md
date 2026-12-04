@@ -8,7 +8,8 @@
 
 | Endpoint | Alcance | Límite | Ventana | Respuesta al exceder |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST /api/auth/login` | Por cuenta (`email` + IP cliente) | 5 intentos fallidos | 5 minutos | `429 Too Many Requests` + `Retry-After` |
+| `POST /api/auth/login` | Por cuenta normalizada (`email`, independiente de IP) | 5 intentos fallidos | 5 minutos | `429 Too Many Requests` + `Retry-After` |
+| `POST /api/auth/login` | Por cuenta + IP (`email` + IP cliente) | 5 intentos fallidos | 5 minutos | `429 Too Many Requests` + `Retry-After` |
 | `POST /api/auth/login` | Por IP cliente | 20 solicitudes | 5 minutos | `429 Too Many Requests` + `Retry-After` |
 | `POST /api/auth/register` | Por IP cliente | 5 solicitudes | 15 minutos | `429 Too Many Requests` + `Retry-After` |
 
