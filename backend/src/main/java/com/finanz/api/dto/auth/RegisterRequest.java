@@ -16,7 +16,7 @@ public record RegisterRequest(
         String email,
 
         @NotBlank(message = "La contraseña es obligatoria.")
-        @Size(min = 8, max = 100, message = "La contraseña debe tener entre 8 y 100 caracteres.")
+        @Size(min = 8, max = 72, message = "La contraseña debe tener entre 8 y 72 caracteres.")
         String password,
 
         @Pattern(regexp = "COP", message = "En FinanZ V1.0 únicamente se admite la moneda COP.")
