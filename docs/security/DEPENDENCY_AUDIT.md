@@ -1,28 +1,50 @@
-# DEPENDENCY AUDIT — FinanZ
+# AuditorÃ­a de Dependencias (SCA) â€” FinanZ V1.0 (Fase 06-D)
 
-- **Fecha de auditoría:** 2026-12-03
-- **Commit auditado:** `5389f6d` (`audit/phase-06-a`)
-- **Fuente consultada:** `npm audit --json` (2026-12-03) y `mvn dependency:tree -Dscope=compile`
+Fecha de auditorÃ­a: 2026-12-03
+Rama: `feature/phase-06-d-quality-assurance`
 
-## 1. Frontend (`npm audit --json`)
+---
 
-Resumen reportado por `npm audit`: **8 vulnerabilidades** (2 críticas, 2 altas, 4 moderadas, 0 bajas).
+## 1. Resumen Ejecutivo
 
-| Dependencia | Versión / Alcance | Severidad | Identificadores | Aplicabilidad real a FinanZ |
-| :--- | :--- | :--- | :--- | :--- |
-| `vitest`, `@vitest/mocker`, `vite-node`, `tinypool` | `devDependencies` (`2.1.x`) | Crítica / Moderada | GHSA/advisories `1139528`, `1193683`, `1193684`, `1241260`, `1241261`, `1242767` | **No aplicables en runtime de producción** (solo entorno de pruebas locales) |
-| `vite`, `esbuild` | `devDependencies` (`5.4.x`) | Alta / Moderada | `1102341`, `1116229`, `1120784`, `1242724`, etc. | **No aplicables en runtime de producción** (producción sirve bundle estático vía Nginx) |
-| `react-router` / `react-router-dom` | Producción (`^6.28.0`) | Alta / Moderada | `CVE-2025-68470`, `CVE-2026-53669`, `CVE-2026-40181`, `1124272`, `1251043` | **Aplicabilidad baja/mitigada en código actual:** FinanZ no usa SSR (`deserializeErrors`) ni redirecciones con URLs controladas por el usuario; se recomienda actualizar a parche `6.x` reciente o `7.x` en Fase 06-D |
+| Ecosistema | Herramienta / Alcance | CrÃ­ticas | Altas | Moderadas | Bajas | Estado |
+|---|---|---:|---:|---:|---:|---|
+| Frontend (`npm audit --json`) | Todas (`dependencies` + `devDependencies`) | 3 | 2 | 7 | 0 | Analizado (10 dev-only, 2 prod) |
+| Frontend (`npm audit --omit=dev --json`) | Solo producciÃ³n (`runtime`) | **0** | **1** | **1** | **0** | **Mitigado / Planificado (sin upgrade mayor sin aprobaciÃ³n)** |
+| Backend (`mvn dependency:tree`) | Spring Boot `3.3.5` + Java 17 + `jjwt 0.12.6` + Flyway `10.10.0` | N/A | N/A | N/A | N/A | Ãrbol completo registrado en `docs/security/maven_dependency_tree.txt` |
+| Contenedores / FS (Trivy / Grype) | `aquasecurity/trivy:latest` | â€” | â€” | â€” | â€” | **NO EJECUTADO localmente** (imagen no disponible sin Docker login / red restringida); integrado en CI (`.github/workflows/ci.yml`) |
 
-## 2. Backend (`mvn dependency:tree`)
+---
 
-Dependencias principales verificadas:
-- `spring-boot-starter-web` / `security` / `data-jpa` / `validation`: `3.3.5` (Tomcat `10.1.31`, Jackson `2.17.2`).
-- `org.postgresql:postgresql`: `42.7.4`.
-- `org.flywaydb:flyway-core` + `flyway-database-postgresql`: `10.10.0`.
-- `io.jsonwebtoken:jjwt-*`: `0.12.6`.
-- `org.springdoc:springdoc-openapi-starter-webmvc-ui`: `2.6.0`.
+## 2. Hallazgos Frontend (`npm`)
 
-## 3. Limitaciones y Recomendación
+### 2.1 Dependencias de ProducciÃ³n (`--omit=dev`)
 
-No se ejecutaron `OWASP Dependency-Check`, `OSV-Scanner` ni `Trivy` por no estar instalados en el host; su resultado para CVEs transitivos de Maven/imágenes base queda **inconcluso** hasta incorporarlos en CI/Fase 06-D.
+| Paquete | Tipo | Severidad | Fix reportado por `npm audit` | DecisiÃ³n tÃ©cnica en Fase 06-D |
+|---|---|---|---|---|
+| `react-router` | Transitiva (`react-router-dom`) | `high` | `react-router-dom@7.18.7` (`isSemVerMajor: true`) | **DIFERIDO con plan controlado**: actualizar a `react-router-dom@7.x` es cambio mayor (*breaking change* fuera de la lÃ­nea aprobada `react-router-dom ^6.28.0`). No se ejecuta `npm audit fix --force`. |
+| `react-router-dom` | Directa (`^6.28.0`) | `moderate` | `react-router-dom@7.18.7` (`isSemVerMajor: true`) | Igual que arriba; mitigado en runtime por Nginx CSP restrictivo, sanitizaciÃ³n React por defecto y validaciÃ³n estricta de rutas en `AppRouter.tsx`. |
+
+### 2.2 Dependencias de Desarrollo (`devDependencies` â€” fuera de imagen de producciÃ³n Nginx)
+
+Las otras 10 vulnerabilidades reportadas por `npm audit --json` (incluyendo las 3 crÃ­ticas y 1 alta restantes) pertenecen exclusivamente a herramientas de desarrollo y pruebas (`vitest`, `@vitest/coverage-v8`, `vite`, `esbuild`, `tinypool`, `glob`, `minimatch`, `test-exclude`, `vite-node`, `@vitest/mocker`). El `Dockerfile` multi-stage de `frontend/` solo copia `dist/` estÃ¡tico a `nginx:1.27-alpine`, por lo que **ninguna `devDependency` forma parte del artefacto desplegado**.
+
+---
+
+## 3. Dependencias Backend (`Maven`)
+
+El inventario completo de 117 lÃ­neas generado mediante `mvn dependency:tree` se conserva en `docs/security/maven_dependency_tree.txt`. Puntos clave verificados:
+
+- `org.springframework.boot:spring-boot-starter-parent:3.3.5` (gestiÃ³n centralizada de BOM).
+- `io.jsonwebtoken:jjwt-api:0.12.6` (HS512 con `jti`, `iss`, `aud`).
+- `org.flywaydb:flyway-core:10.10.0` + `flyway-database-postgresql`.
+- `org.postgresql:postgresql` gestionado por Spring Boot BOM.
+- `org.jacoco:jacoco-maven-plugin:0.8.12` (solo fase de build/test).
+
+---
+
+## 4. Plan de RemediaciÃ³n Controlada
+
+1. **Inmediato (ejecutado en Fase 06-D):** SeparaciÃ³n estricta de `npm audit --omit=dev` en CI con umbral `--audit-level=critical` y generaciÃ³n de SBOM CycloneDX en cada build.
+2. **Corto plazo (pre-Fase 07 / ventana aprobada):** Evaluar migraciÃ³n controlada de `react-router-dom` v6 â†’ v7 en rama dedicada con regresiÃ³n completa de `AppRouter.tsx`, `AuthShell` y Playwright E2E.
+3. **Continuo en CI:** EjecuciÃ³n automÃ¡tica de `aquasecurity/trivy-action@0.28.0` y `gitleaks/gitleaks-action@v2.3.7` definidos en `.github/workflows/ci.yml`.
