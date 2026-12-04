@@ -64,7 +64,7 @@ cd FinanZ
      -v app_password="'<TU_DB_APP_PASSWORD>'" \
      < infra/postgres/01-provision-roles.sql
    ```
-4. Ejecuta las migraciones Flyway (`V1`..`V6`) usando el perfil de migración (`finanz_migration`, con `SPRING_FLYWAY_ENABLED=true`):
+4. Ejecuta las migraciones Flyway (`V1`..`V4`) usando el perfil de migración (`finanz_migration`, con `SPRING_FLYWAY_ENABLED=true`):
    ```bash
    docker compose run --rm --no-deps \
      -e DB_APP_USER=finanz_migration \
@@ -72,7 +72,7 @@ cd FinanZ
      -e SPRING_FLYWAY_ENABLED=true \
      backend --spring.main.web-application-type=none
    ```
-   *(Alternativamente, en primer arranque controlado puedes iniciar el backend una vez con `DB_APP_USER=finanz_migration` y `SPRING_FLYWAY_ENABLED=true` para aplicar Flyway `V1`..`V6` y luego volver a `finanz_app` + `SPRING_FLYWAY_ENABLED=false`).*
+   *(Alternativamente, en primer arranque controlado puedes iniciar el backend una vez con `DB_APP_USER=finanz_migration` y `SPRING_FLYWAY_ENABLED=true` para aplicar Flyway `V1`..`V4` y luego volver a `finanz_app` + `SPRING_FLYWAY_ENABLED=false`).*
 
 ---
 

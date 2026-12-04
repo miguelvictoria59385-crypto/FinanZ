@@ -117,6 +117,7 @@ Copiar `.env.example` a `.env` y reemplazar todos los valores `REPLACE_WITH_*` a
 - **PostgreSQL 16 Real (mínimo privilegio):** **7/7** pruebas aprobadas (`5/5` bajo `finanz_migration` + `2/2` bajo `finanz_app` con `PG_LEAST_PRIV_TEST=true`, `0` omitidas).
 - **Frontend (Vitest + V8):** `cd frontend && npm run test:coverage` -> **28/28** pruebas aprobadas; cobertura **84.73% líneas / 80.56% funciones / 84.73% sentencias / 72.76% ramas**.
 - **E2E Navegador Real (Playwright):** `cd tests/e2e-browser && npx playwright test` -> **1/1** suite integral (`UI-001`..`UI-020`, responsive `1440x900`/`768x1024`/`390x844`, CSP y accesibilidad).
+- **Colección equivalente de pruebas API E2E:** [`tests/e2e/e2e_verify.ps1`](tests/e2e/e2e_verify.ps1) (flujo automatizado PowerShell sobre API REST: registro, login, categorías, transacciones, presupuestos, metas, aportes, dashboard, estadísticas y aislamiento multiusuario).
 
 ## 7. Seguridad Implementada
 
@@ -138,6 +139,7 @@ Copiar `.env.example` a `.env` y reemplazar todos los valores `REPLACE_WITH_*` a
 ## 9. Documentación de Entrega
 
 - [`docs/MANUAL_TECNICO.md`](docs/MANUAL_TECNICO.md)
+- [`docs/DIAGRAMA_ENTIDAD_RELACION.md`](docs/DIAGRAMA_ENTIDAD_RELACION.md)
 - [`docs/MANUAL_USUARIO.md`](docs/MANUAL_USUARIO.md)
 - [`docs/GUIA_INSTALACION.md`](docs/GUIA_INSTALACION.md)
 - [`docs/ENTREGA_V1.0.md`](docs/ENTREGA_V1.0.md)
