@@ -76,7 +76,7 @@ public class SavingGoalService {
     @Transactional
     public SavingGoalResponse updateGoal(Long id, SavingGoalRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        SavingGoal goal = savingGoalRepository.findByIdAndUserId(id, userId)
+        SavingGoal goal = savingGoalRepository.findByIdAndUserIdForUpdate(id, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Meta de ahorro no encontrada."));
 
         goal.setName(request.name().trim());
@@ -90,7 +90,7 @@ public class SavingGoalService {
     @Transactional
     public void deleteGoal(Long id) {
         Long userId = SecurityUtils.getCurrentUserId();
-        SavingGoal goal = savingGoalRepository.findByIdAndUserId(id, userId)
+        SavingGoal goal = savingGoalRepository.findByIdAndUserIdForUpdate(id, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Meta de ahorro no encontrada."));
         savingGoalRepository.delete(goal);
     }
@@ -110,7 +110,7 @@ public class SavingGoalService {
     @Transactional
     public ContributionResponse addContribution(Long goalId, ContributionRequest request) {
         Long userId = SecurityUtils.getCurrentUserId();
-        SavingGoal goal = savingGoalRepository.findByIdAndUserId(goalId, userId)
+        SavingGoal goal = savingGoalRepository.findByIdAndUserIdForUpdate(goalId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Meta de ahorro no encontrada."));
 
         if (goal.getStatus() == GoalStatus.COMPLETED) {
@@ -128,7 +128,7 @@ public class SavingGoalService {
         contribution.setContributionDate(request.contributionDate());
         contribution.setNote(request.note() != null ? request.note().trim() : null);
 
-        GoalContribution saved = contributionRepository.save(contribution);
+        GoalContribution saved = contributionRepository.saveAndFlush(contribution);
         recalculateGoalAmount(goal);
 
         return toContributionResponse(saved);
@@ -137,7 +137,7 @@ public class SavingGoalService {
     @Transactional
     public void deleteContribution(Long goalId, Long contributionId) {
         Long userId = SecurityUtils.getCurrentUserId();
-        SavingGoal goal = savingGoalRepository.findByIdAndUserId(goalId, userId)
+        SavingGoal goal = savingGoalRepository.findByIdAndUserIdForUpdate(goalId, userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Meta de ahorro no encontrada."));
 
         GoalContribution contribution = contributionRepository.findByIdAndSavingGoalIdAndUserId(contributionId, goalId, userId)
