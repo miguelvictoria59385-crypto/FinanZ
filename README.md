@@ -45,24 +45,71 @@ flowchart LR
 - **Base de Datos:** PostgreSQL 16 Alpine con separación de roles `finanz_migration` (DDL) y `finanz_app` (DML).
 - **Infraestructura y QA:** Docker Compose, JaCoCo, Vitest, Playwright, Trivy `0.77.0`, OSV-Scanner, Gitleaks, GitHub Actions.
 
-## 5. Requisitos, Instalación y Ejecución con Docker
+## 5. Requisitos, Variables de Entorno, Instalación y Ejecución con Docker
 
 ### Requisitos
-- Git
-- Docker Desktop / Docker Engine + Docker Compose v2
+- **Git** (para clonar el repositorio).
+- **Docker Desktop** (Windows/macOS) o **Docker Engine + Docker Compose v2** (Linux).
+- **OpenSSL** o PowerShell (para generar `JWT_SECRET` seguro de >= 64 bytes).
 
-### Instalación rápida
-1. Clonar el repositorio:
+### Variables de Entorno (`.env`)
+Copiar `.env.example` a `.env` y reemplazar todos los valores `REPLACE_WITH_*` antes de iniciar:
+
+| Variable | Descripción | Ejemplo / Valor esperado |
+|---|---|---|
+| `POSTGRES_DB` | Nombre de la base de datos PostgreSQL | `finanz_db` |
+| `POSTGRES_USER` | Usuario DBA inicial del contenedor PostgreSQL | `finanz_user` |
+| `POSTGRES_PASSWORD` | Contraseña DBA (reemplazar antes de levantar) | `REPLACE_WITH_STRONG_POSTGRES_PASSWORD` |
+| `DB_PORT` | Puerto interno PostgreSQL | `5432` |
+| `DB_APP_USER` | Rol de runtime de mínimo privilegio (DML) | `finanz_app` |
+| `DB_APP_PASSWORD` | Contraseña de `finanz_app` | `REPLACE_WITH_STRONG_APP_DB_PASSWORD` |
+| `DB_MIGRATION_USER` | Rol de migraciones Flyway (DDL) | `finanz_migration` |
+| `DB_MIGRATION_PASSWORD` | Contraseña de `finanz_migration` | `REPLACE_WITH_STRONG_MIGRATION_DB_PASSWORD` |
+| `SPRING_FLYWAY_ENABLED` | Deshabilitado en runtime (`false`); `true` solo durante migración | `false` |
+| `BACKEND_PORT` | Puerto interno de Spring Boot en `finanz-data` | `8080` |
+| `JWT_SECRET` | Secreto HS512 >= 64 bytes (`openssl rand -hex 64`) | `REPLACE_WITH_CSPRNG_64_BYTE_SECRET` |
+| `JWT_EXPIRATION_MS` | Vigencia del token JWT en milisegundos (30 min) | `1800000` |
+| `CORS_ALLOWED_ORIGINS` | Orígenes permitidos por CORS | `http://localhost:5173,http://localhost:80` |
+| `ADMIN_EMAIL` | Correo del usuario administrador inicial | `admin@finanz.app` |
+| `ADMIN_PASSWORD` | Contraseña fuerte del administrador inicial | `REPLACE_WITH_STRONG_ADMIN_PASSWORD` |
+| `ADMIN_NAME` | Nombre visible del administrador | `Administrador FinanZ` |
+| `FRONTEND_PORT` | Puerto HTTP expuesto por Nginx en host | `5173` |
+| `VITE_API_URL` | Ruta base del proxy API en Nginx | `/api` |
+| `VITE_DEMO_MODE` | Modo demo desactivado en entorno integrado | `false` |
+
+### Instrucciones de Instalación y Ejecución
+1. Clonar el repositorio y crear `.env`:
    ```bash
    git clone https://github.com/miguelvictoria59385-crypto/FinanZ.git
    cd FinanZ
+   cp .env.example .env
    ```
-2. Crear `.env` a partir de `.env.example` y reemplazar todos los marcadores `REPLACE_WITH_*` con contraseñas fuertes y un secreto `JWT_SECRET` de al menos 64 bytes (`openssl rand -hex 32`).
-3. Provisionar roles PostgreSQL y levantar el stack (ver procedimiento completo en [`docs/GUIA_INSTALACION.md`](docs/GUIA_INSTALACION.md)):
+2. Editar `.env` reemplazando todos los `REPLACE_WITH_*` con contraseñas fuertes y un `JWT_SECRET` generado con `openssl rand -hex 64`.
+3. Iniciar PostgreSQL, aprovisionar roles de mínimo privilegio (`finanz_migration` y `finanz_app`) y aplicar migraciones Flyway (ver detalle completo en [`docs/GUIA_INSTALACION.md`](docs/GUIA_INSTALACION.md)):
+   ```bash
+   docker compose up -d db
+   docker exec -i finanz-db psql -U finanz_user -d finanz_db \
+     -v migration_password="'<TU_DB_MIGRATION_PASSWORD>'" \
+     -v app_password="'<TU_DB_APP_PASSWORD>'" \
+     < infra/postgres/01-provision-roles.sql
+   ```
+4. Levantar todo el stack (`db`, `backend`, `frontend`):
    ```bash
    docker compose up -d --build
    ```
-4. Acceder a la aplicación en **`http://localhost:5173`** (el backend corre en red interna `finanz-data` detrás de Nginx en `/api`).
+5. Acceder a la aplicación en **`http://localhost:5173`** (el backend corre en red interna `finanz-data` detrás de Nginx en `/api`).
+6. Para detener los contenedores conservando los datos: `docker compose stop`.
+
+### Credenciales de Demostración Ficticias
+> **Nota:** Las siguientes credenciales son **ficticias / sintéticas exclusivamente para demostración académica** en entorno local (no corresponden a cuentas reales ni al `.env` productivo).
+
+- **Usuario estándar demo (registrar en `/register` durante la demostración):**
+  - **Nombre:** `Estudiante Demo FinanZ`
+  - **Correo:** `demo.sustentacion@finanz.local`
+  - **Contraseña ficticia de ejemplo:** `DemoFinanZ!2026`
+- **Administrador inicial (`ADMIN`):**
+  - **Correo:** definido por `ADMIN_EMAIL` en `.env` (por ejemplo `admin@finanz.app`)
+  - **Contraseña:** definida exclusivamente por `ADMIN_PASSWORD` en el archivo local `.env` (no almacenada en el repositorio)
 
 ## 6. Ejecución de Pruebas y Cobertura
 
