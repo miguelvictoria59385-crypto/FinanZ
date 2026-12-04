@@ -702,4 +702,20 @@ describe('FinanZ Phase 05 Full-Stack Integration', () => {
     expect(screen.queryByText(/Enlace enviado/i)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Volver a iniciar sesión/i })).toBeInTheDocument();
   });
+
+  it('18. Enforces COP-only currency in Profile and Settings without offering USD or EUR', async () => {
+    await signInRealUser();
+
+    fireEvent.click(screen.getAllByRole('link', { name: /Perfil/i })[0]);
+    await screen.findByText(/Administra tu información personal y académica/i);
+    expect(screen.getByText(/COP — Peso Colombiano/i)).toBeInTheDocument();
+    expect(screen.queryByText(/USD — Dólar/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/EUR — Euro/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole('link', { name: /Configuración/i })[0]);
+    await screen.findByText(/Moneda y visualización/i);
+    expect(screen.getByText(/COP — Peso Colombiano/i)).toBeInTheDocument();
+    expect(screen.queryByText(/USD — Dólar/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/EUR — Euro/i)).not.toBeInTheDocument();
+  });
 });

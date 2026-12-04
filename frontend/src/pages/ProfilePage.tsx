@@ -104,12 +104,11 @@ export function ProfilePage() {
           <Select
             label="Moneda principal"
             name="currency"
-            value={currency}
-            onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+            value="COP"
+            disabled
+            onChange={() => setCurrency('COP')}
             options={[
-              { value: 'COP', label: 'COP — Peso Colombiano' },
-              { value: 'USD', label: 'USD — Dólar Estadounidense' },
-              { value: 'EUR', label: 'EUR — Euro' },
+              { value: 'COP', label: 'COP — Peso Colombiano (Moneda única V1.0)' },
             ]}
           />
 

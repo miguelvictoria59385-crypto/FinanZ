@@ -102,12 +102,11 @@ export function SettingsPage() {
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Select
             label="Moneda principal"
-            value={selectedCurrency}
-            onChange={(e) => setSelectedCurrency(e.target.value as CurrencyCode)}
+            value="COP"
+            disabled
+            onChange={() => setSelectedCurrency('COP')}
             options={[
-              { value: 'COP', label: 'COP — Peso Colombiano' },
-              { value: 'USD', label: 'USD — Dólar Estadounidense' },
-              { value: 'EUR', label: 'EUR — Euro' },
+              { value: 'COP', label: 'COP — Peso Colombiano (Moneda única V1.0)' },
             ]}
           />
           <Select

@@ -681,7 +681,11 @@ export function FinanzProvider({ children }: { children: ReactNode }) {
 
       const current = userRef.current;
       const nextFullName = (patch.fullName ?? current.fullName).trim();
-      const nextCurrency = patch.currency ?? current.currency;
+      const requestedCurrency = patch.currency ?? current.currency;
+      if (requestedCurrency !== 'COP') {
+        return { ok: false, error: 'En FinanZ V1.0 únicamente se admite la moneda COP.' };
+      }
+      const nextCurrency: CurrencyCode = 'COP';
       const nextUniversity = patch.university !== undefined ? patch.university.trim() : current.university;
 
       try {

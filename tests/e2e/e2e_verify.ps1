@@ -47,15 +47,26 @@ $emailA = "qa_usera_$suffix@finanz.app"
 $emailB = "qa_userb_$suffix@finanz.app"
 $pass = "QaSyntheticPass2026!"
 
-Write-Output "=== PF-001: REGISTRO ==="
-$regA = Invoke-Api -Method "POST" -Path "/auth/register" -Body @{ fullName = "QA User A"; email = $emailA; password = $pass }
+Write-Output "=== PF-001: REGISTRO Y DEC-05-001 COP ==="
+$regA = Invoke-Api -Method "POST" -Path "/auth/register" -Body @{ fullName = "QA User A"; email = $emailA; password = $pass; currency = "COP" }
 $regB = Invoke-Api -Method "POST" -Path "/auth/register" -Body @{ fullName = "QA User B"; email = $emailB; password = $pass }
-Assert-Equal $regA.Status 201 "Register User A"
-Assert-Equal $regB.Status 201 "Register User B"
+$regUsd = Invoke-Api -Method "POST" -Path "/auth/register" -Body @{ fullName = "QA USD"; email = "usd_$suffix@finanz.app"; password = $pass; currency = "USD" }
+$regEur = Invoke-Api -Method "POST" -Path "/auth/register" -Body @{ fullName = "QA EUR"; email = "eur_$suffix@finanz.app"; password = $pass; currency = "EUR" }
+Assert-Equal $regA.Status 201 "Register User A (COP)"
+Assert-Equal $regB.Status 201 "Register User B (default COP)"
+Assert-Equal $regUsd.Status 400 "Reject Register USD"
+Assert-Equal $regEur.Status 400 "Reject Register EUR"
 Assert-Equal $regA.Data.user.role "USER" "User A role"
 Assert-Equal $regA.Data.user.currency "COP" "User A default currency"
 $tokenA = $regA.Data.token
 $tokenB = $regB.Data.token
+
+$profCop = Invoke-Api -Method "PUT" -Path "/users/me" -Token $tokenA -Body @{ fullName = "QA User A"; currency = "COP" }
+$profUsd = Invoke-Api -Method "PUT" -Path "/users/me" -Token $tokenA -Body @{ fullName = "QA User A"; currency = "USD" }
+$profEur = Invoke-Api -Method "PUT" -Path "/users/me" -Token $tokenA -Body @{ fullName = "QA User A"; currency = "EUR" }
+Assert-Equal $profCop.Status 200 "Profile update COP"
+Assert-Equal $profUsd.Status 400 "Reject Profile update USD"
+Assert-Equal $profEur.Status 400 "Reject Profile update EUR"
 
 Write-Output "=== PF-002: AUTENTICACION ==="
 $badLogin = Invoke-Api -Method "POST" -Path "/auth/login" -Body @{ email = $emailA; password = "WrongPassword1!" }
@@ -122,17 +133,24 @@ $txExtra = Invoke-Api -Method "POST" -Path "/transactions" -Token $tokenA -Body 
 $b90 = (Invoke-Api -Method "GET" -Path ("/budgets?month=$month&year=$year") -Token $tokenA).Data | Where-Object { $_.id -eq $budget.Data.id }
 Assert-Equal $b90.alertStatus "CRITICAL" "90% budget status"
 
-$txOver = Invoke-Api -Method "POST" -Path "/transactions" -Token $tokenA -Body @{ categoryId = $foodCat.id; type = "EXPENSE"; amount = 200000; description = "Over 100%"; transactionDate = $today }
+$txOver = Invoke-Api -Method "POST" -Path "/transactions" -Token $tokenA -Body @{ categoryId = $foodCat.id; type = "EXPENSE"; amount = 100000; description = "Exact 100%"; transactionDate = $today }
+$b100 = (Invoke-Api -Method "GET" -Path ("/budgets?month=$month&year=$year") -Token $tokenA).Data | Where-Object { $_.id -eq $budget.Data.id }
+Assert-Equal $b100.alertStatus "CRITICAL" "100% exact budget status"
+
+$txExceeded = Invoke-Api -Method "POST" -Path "/transactions" -Token $tokenA -Body @{ categoryId = $foodCat.id; type = "EXPENSE"; amount = 100000; description = "Over 100%"; transactionDate = $today }
 $bOver = (Invoke-Api -Method "GET" -Path ("/budgets?month=$month&year=$year") -Token $tokenA).Data | Where-Object { $_.id -eq $budget.Data.id }
 Assert-Equal $bOver.alertStatus "EXCEEDED" ">100% budget status"
 
 Invoke-Api -Method "DELETE" -Path ("/transactions/" + $txExtra.Data.id) -Token $tokenA | Out-Null
 Invoke-Api -Method "DELETE" -Path ("/transactions/" + $txOver.Data.id) -Token $tokenA | Out-Null
+Invoke-Api -Method "DELETE" -Path ("/transactions/" + $txExceeded.Data.id) -Token $tokenA | Out-Null
 
 Write-Output "=== PF-006: METAS DE AHORRO ==="
 $goal = Invoke-Api -Method "POST" -Path "/goals" -Token $tokenA -Body @{ name = "Meta QA"; targetAmount = 1000000; deadline = "2027-06-30" }
 $contrib = Invoke-Api -Method "POST" -Path ("/goals/" + $goal.Data.id + "/contributions") -Token $tokenA -Body @{ amount = 200000; contributionDate = $today; note = "Aporte 1" }
-$contribTmp = Invoke-Api -Method "POST" -Path ("/goals/" + $goal.Data.id + "/contributions") -Token $tokenA -Body @{ amount = 100000; contributionDate = $today; note = "Aporte tmp" }
+$contribTmp = Invoke-Api -Method "POST" -Path ("/goals/" + $goal.Data.id + "/contributions") -Token $tokenA -Body @{ amount = 150000; contributionDate = $today; note = "Aporte tmp" }
+$goalMid = Invoke-Api -Method "GET" -Path ("/goals/" + $goal.Data.id) -Token $tokenA
+Assert-Equal ([decimal]$goalMid.Data.currentAmount) ([decimal]350000) "Goal amount before contribution deletion"
 $delContrib = Invoke-Api -Method "DELETE" -Path ("/goals/" + $goal.Data.id + "/contributions/" + $contribTmp.Data.id) -Token $tokenA
 $goalAfter = Invoke-Api -Method "GET" -Path ("/goals/" + $goal.Data.id) -Token $tokenA
 Assert-Equal $goal.Status 201 "Create goal"
